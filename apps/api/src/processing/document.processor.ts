@@ -2,6 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job, UnrecoverableError } from 'bullmq';
 import { config, DOCUMENT_QUEUE } from '../config';
+import { ExtractionService } from '../extraction/extraction.service';
 import { PrismaService } from '../prisma.service';
 import { ExtractorClient, FileError } from './extractor.client';
 
@@ -13,7 +14,11 @@ import { ExtractorClient, FileError } from './extractor.client';
 export class DocumentProcessor extends WorkerHost {
   private log = new Logger(DocumentProcessor.name);
 
-  constructor(private prisma: PrismaService, private extractor: ExtractorClient) {
+  constructor(
+    private prisma: PrismaService,
+    private extractor: ExtractorClient,
+    private extraction: ExtractionService,
+  ) {
     super();
   }
 
@@ -32,7 +37,13 @@ export class DocumentProcessor extends WorkerHost {
         if (doc.kind === 'pdf' || doc.kind === 'image') return this.extractPages(id, doc.storageName, doc.kind, job);
         return this.extractSheets(id, doc.storageName, doc.kind);
       });
-      await this.prisma.document.update({ where: { id }, data: { status: 'completed' } });
+      let needsReview = false;
+      await this.stage(id, 'ai_extract', attempt, async () => {
+        const s = await this.extraction.extractDocument(id, doc.kind);
+        needsReview = s.needsReview > 0 || s.invoices === 0;
+        return `${s.invoices} invoice(s), ${s.needsReview} need review, tokens in/out ${s.inputTokens}/${s.outputTokens}`;
+      });
+      await this.prisma.document.update({ where: { id }, data: { status: needsReview ? 'needs_review' : 'completed' } });
     } catch (e) {
       const err = e as Error;
       const fileError = e instanceof FileError;

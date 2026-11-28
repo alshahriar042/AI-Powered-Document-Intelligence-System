@@ -43,6 +43,11 @@ export class DocumentsController {
     return this.docs.pages(id);
   }
 
+  @Get(':id/invoices')
+  invoices(@Param('id', ParseUUIDPipe) id: string) {
+    return this.docs.invoices(id);
+  }
+
   @Post(':id/reprocess')
   reprocess(@Param('id', ParseUUIDPipe) id: string) {
     return this.docs.reprocess(id);

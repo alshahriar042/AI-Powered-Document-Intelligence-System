@@ -1,4 +1,4 @@
-"""End-to-end smoke test against the running stack: upload real files, wait, check results.
+﻿"""End-to-end smoke test against the running stack: upload real files, wait, check results.
 Usage: python scripts/smoke.py   (needs: pip install pymupdf openpyxl requests)"""
 import io
 import sys
@@ -58,16 +58,18 @@ print("upload:", {x["file"]: x["status"] for x in r}, "| re-upload:", dup["statu
 expect = {"digital.pdf": "completed", "big.pdf": "completed", "ledger.xlsx": "completed", "scan.png": "completed",
           "ledger.csv": "completed", "corrupted.pdf": "failed"}
 ok = dup["status"] == "duplicate" and next(x for x in r if x["file"] == "fake.pdf")["status"] == "rejected"
-deadline = time.time() + 120
+deadline = time.time() + 900  # big.pdf = 60 LLM calls, throttled to GEMINI_RPM
 for name, want in expect.items():
     while True:
         d = requests.get(f"{API}/documents/{ids[name]}").json()
-        if d["status"] in ("completed", "failed") or time.time() > deadline:
+        if d["status"] in ("completed", "needs_review", "failed") or time.time() > deadline:
             break
         time.sleep(1)
-    last = [e for e in d["events"] if e["status"] != "started"][-1]
-    print(f"{name:14} {d['status']:10} pages={d['pageCount']} {d.get('errorCode') or ''} | {last['stage']}: {last['message']} ({last['durationMs']} ms)")
-    ok &= d["status"] == want
+    done = [e for e in d["events"] if e["status"] != "started"]
+    print(f"{name:14} {d['status']:12} pages={d['pageCount']} {d.get('errorCode') or ''} | "
+          + " | ".join(f"{e['stage']}: {e['message']} ({e['durationMs']} ms)" for e in done[-2:]))
+    # these test files are not full invoices, so AI extraction may send them to review: both mean "processed"
+    ok &= d["status"] == want or (want == "completed" and d["status"] == "needs_review")
 
 sheets = requests.get(f"{API}/documents/{ids['ledger.xlsx']}/pages").json()
 ok &= [s["sheetName"] for s in sheets] == ["Feb", "Jan"]

@@ -82,9 +82,22 @@ export class DocumentsService {
     return this.prisma.documentPage.findMany({ where: { documentId: id }, orderBy: [{ sheetName: 'asc' }, { pageNo: 'asc' }] });
   }
 
+  async invoices(id: string) {
+    await this.get(id);
+    return this.prisma.invoice.findMany({
+      where: { documentId: id },
+      orderBy: [{ pageFrom: 'asc' }, { sheetName: 'asc' }, { createdAt: 'asc' }],
+      include: { lineItems: { orderBy: { position: 'asc' } }, issues: true },
+    });
+  }
+
   async reprocess(id: string) {
     await this.get(id);
-    await this.prisma.document.update({ where: { id }, data: { status: 'queued', errorCode: null, errorMessage: null } });
+    // reprocess = start clean (a worker retry, by contrast, resumes)
+    await this.prisma.$transaction([
+      this.prisma.invoice.deleteMany({ where: { documentId: id } }),
+      this.prisma.document.update({ where: { id }, data: { status: 'queued', errorCode: null, errorMessage: null } }),
+    ]);
     const job = await this.queue.getJob(id);
     if (job) await job.remove().catch(() => undefined); // a finished/failed job with the same id would block re-adding
     await this.queue.add('process', { documentId: id }, { ...JOB_OPTS, jobId: id });
