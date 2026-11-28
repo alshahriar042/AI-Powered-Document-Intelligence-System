@@ -1,0 +1,65 @@
+"""End-to-end smoke test against the running stack: upload real files, wait, check results.
+Usage: python scripts/smoke.py   (needs: pip install pymupdf openpyxl requests)"""
+import io
+import sys
+import time
+import uuid
+
+import fitz
+import openpyxl
+import requests
+
+API = "http://localhost:3001/api"
+tag = uuid.uuid4().hex[:6]  # unique content so reruns are not duplicates
+
+
+def pdf(pages):
+    doc = fitz.open()
+    for t in pages:
+        p = doc.new_page()
+        if t:
+            p.insert_text((72, 72), t)
+    return doc.tobytes()
+
+
+def xlsx():
+    wb = openpyxl.Workbook()
+    wb.active.title = "Jan"
+    wb.active.append(["Invoice", "Total"]); wb.active.append([f"INV-{tag}-1", 100])
+    s = wb.create_sheet("Feb"); s.append(["Invoice", "Total"]); s.append([f"INV-{tag}-2", 200])
+    b = io.BytesIO(); wb.save(b); return b.getvalue()
+
+
+big = pdf([f"Invoice No: INV-{tag}-{i} Total {i}00.00" for i in range(1, 61)] + [""])  # 61 pages -> 3 batches
+files = {
+    "digital.pdf": pdf([f"Invoice No: INV-{tag} Supplier ACME Total 150.00"]),
+    "big.pdf": big,
+    "ledger.xlsx": xlsx(),
+    "ledger.csv": f"Invoice;Total\nINV-{tag};150\n".encode(),
+    "corrupted.pdf": b"%PDF-1.7 this is not really a pdf " + tag.encode(),
+    "fake.pdf": b"MZ not a pdf at all",
+}
+r = requests.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]
+dup = requests.post(f"{API}/documents", files=[("files", ("again.pdf", files["digital.pdf"]))]).json()["results"][0]
+
+ids = {x["file"]: x.get("documentId") for x in r}
+print("upload:", {x["file"]: x["status"] for x in r}, "| re-upload:", dup["status"])
+
+expect = {"digital.pdf": "completed", "big.pdf": "completed", "ledger.xlsx": "completed",
+          "ledger.csv": "completed", "corrupted.pdf": "failed"}
+ok = dup["status"] == "duplicate" and next(x for x in r if x["file"] == "fake.pdf")["status"] == "rejected"
+deadline = time.time() + 120
+for name, want in expect.items():
+    while True:
+        d = requests.get(f"{API}/documents/{ids[name]}").json()
+        if d["status"] in ("completed", "failed") or time.time() > deadline:
+            break
+        time.sleep(1)
+    last = [e for e in d["events"] if e["status"] != "started"][-1]
+    print(f"{name:14} {d['status']:10} pages={d['pageCount']} {d.get('errorCode') or ''} | {last['stage']}: {last['message']} ({last['durationMs']} ms)")
+    ok &= d["status"] == want
+
+sheets = requests.get(f"{API}/documents/{ids['ledger.xlsx']}/pages").json()
+ok &= [s["sheetName"] for s in sheets] == ["Feb", "Jan"]
+print("RESULT:", "PASS" if ok else "FAIL")
+sys.exit(0 if ok else 1)

@@ -1,0 +1,95 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
+import { Job, UnrecoverableError } from 'bullmq';
+import { config, DOCUMENT_QUEUE } from '../config';
+import { PrismaService } from '../prisma.service';
+import { ExtractorClient, FileError } from './extractor.client';
+
+/**
+ * Day 1 pipeline: intake -> inspect -> extract text/rows (page batches) -> stored.
+ * Later stages (OCR, AI extraction, validation, indexing) plug in after `extract`.
+ */
+@Processor(DOCUMENT_QUEUE, { concurrency: 2 })
+export class DocumentProcessor extends WorkerHost {
+  private log = new Logger(DocumentProcessor.name);
+
+  constructor(private prisma: PrismaService, private extractor: ExtractorClient) {
+    super();
+  }
+
+  async process(job: Job<{ documentId: string }>) {
+    const id = job.data.documentId;
+    const attempt = job.attemptsMade + 1;
+    const doc = await this.prisma.document.findUnique({ where: { id } });
+    if (!doc) throw new UnrecoverableError(`document ${id} not found`);
+
+    await this.prisma.document.update({ where: { id }, data: { status: 'processing', errorCode: null, errorMessage: null } });
+
+    try {
+      await this.stage(id, 'extract', attempt, async () => {
+        // idempotent: a retry replaces what an earlier attempt stored
+        await this.prisma.documentPage.deleteMany({ where: { documentId: id } });
+        if (doc.kind === 'pdf' || doc.kind === 'image') return this.extractPages(id, doc.storageName, doc.kind, job);
+        return this.extractSheets(id, doc.storageName, doc.kind);
+      });
+      await this.prisma.document.update({ where: { id }, data: { status: 'completed' } });
+    } catch (e) {
+      const err = e as Error;
+      const fileError = e instanceof FileError;
+      const finalAttempt = fileError || attempt >= (job.opts.attempts ?? 1);
+      if (finalAttempt) {
+        await this.prisma.document.update({
+          where: { id },
+          data: { status: 'failed', errorCode: fileError ? (e as FileError).code : 'processing_error', errorMessage: err.message },
+        });
+      }
+      this.log.warn(`document ${id} attempt ${attempt} failed: ${err.message}`);
+      throw fileError ? new UnrecoverableError(err.message) : err;
+    }
+  }
+
+  private async extractPages(id: string, file: string, kind: string, job: Job) {
+    const { pages = 0 } = await this.extractor.inspect(file, kind);
+    await this.prisma.document.update({ where: { id }, data: { pageCount: pages } });
+    const batch = kind === 'pdf' ? config.pdfBatchPages : pages;
+    let needsOcr = 0;
+    for (let from = 1; from <= pages; from += batch) {
+      const to = Math.min(from + batch - 1, pages);
+      const res = await this.extractor.pages(file, kind, from, to);
+      await this.prisma.documentPage.createMany({
+        data: res.pages.map((p) => ({
+          documentId: id, pageNo: p.page, text: p.text, method: p.method, needsOcr: p.needs_ocr, error: p.error ?? null,
+        })),
+      });
+      needsOcr += res.pages.filter((p) => p.needs_ocr).length;
+      await job.updateProgress(Math.round((to / pages) * 100));
+    }
+    return `${pages} page(s), ${needsOcr} need OCR`;
+  }
+
+  private async extractSheets(id: string, file: string, kind: string) {
+    const { sheets } = await this.extractor.sheets(file, kind);
+    await this.prisma.documentPage.createMany({
+      data: sheets.map((s) => ({ documentId: id, sheetName: s.sheet, rows: s.rows, method: 'sheet' })),
+    });
+    await this.prisma.document.update({ where: { id }, data: { pageCount: sheets.length } });
+    return `${sheets.length} sheet(s), ${sheets.reduce((n, s) => n + s.row_count, 0)} row(s)`;
+  }
+
+  /** Runs one pipeline stage and records it in processing_events (the processing history). */
+  private async stage(documentId: string, stage: string, attempt: number, fn: () => Promise<string>) {
+    const started = Date.now();
+    await this.prisma.processingEvent.create({ data: { documentId, stage, status: 'started', attempt } });
+    try {
+      const message = await fn();
+      await this.prisma.processingEvent.create({
+        data: { documentId, stage, status: 'succeeded', attempt, message, durationMs: Date.now() - started },
+      });
+    } catch (e) {
+      await this.prisma.processingEvent.create({
+        data: { documentId, stage, status: 'failed', attempt, message: (e as Error).message, durationMs: Date.now() - started },
+      });
+      throw e;
+    }
+  }
+}
