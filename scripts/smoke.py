@@ -30,11 +30,21 @@ def xlsx():
     b = io.BytesIO(); wb.save(b); return b.getvalue()
 
 
+def scan_png():
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.new("RGB", (1700, 900), "white")
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(["INVOICE", f"Invoice No: SCAN-{tag}", "Total: 980.00 BDT"]):
+        d.text((120, 120 + i * 110), line, fill="black", font=ImageFont.load_default(size=48))
+    b = io.BytesIO(); img.rotate(2, expand=True, fillcolor="white").save(b, "PNG"); return b.getvalue()
+
+
 big = pdf([f"Invoice No: INV-{tag}-{i} Total {i}00.00" for i in range(1, 61)] + [""])  # 61 pages -> 3 batches
 files = {
     "digital.pdf": pdf([f"Invoice No: INV-{tag} Supplier ACME Total 150.00"]),
     "big.pdf": big,
     "ledger.xlsx": xlsx(),
+    "scan.png": scan_png(),
     "ledger.csv": f"Invoice;Total\nINV-{tag};150\n".encode(),
     "corrupted.pdf": b"%PDF-1.7 this is not really a pdf " + tag.encode(),
     "fake.pdf": b"MZ not a pdf at all",
@@ -45,7 +55,7 @@ dup = requests.post(f"{API}/documents", files=[("files", ("again.pdf", files["di
 ids = {x["file"]: x.get("documentId") for x in r}
 print("upload:", {x["file"]: x["status"] for x in r}, "| re-upload:", dup["status"])
 
-expect = {"digital.pdf": "completed", "big.pdf": "completed", "ledger.xlsx": "completed",
+expect = {"digital.pdf": "completed", "big.pdf": "completed", "ledger.xlsx": "completed", "scan.png": "completed",
           "ledger.csv": "completed", "corrupted.pdf": "failed"}
 ok = dup["status"] == "duplicate" and next(x for x in r if x["file"] == "fake.pdf")["status"] == "rejected"
 deadline = time.time() + 120
@@ -61,5 +71,8 @@ for name, want in expect.items():
 
 sheets = requests.get(f"{API}/documents/{ids['ledger.xlsx']}/pages").json()
 ok &= [s["sheetName"] for s in sheets] == ["Feb", "Jan"]
+scan = requests.get(f"{API}/documents/{ids['scan.png']}/pages").json()[0]
+print(f"scan OCR: confidence={scan['ocrConfidence']} found_number={f'SCAN-{tag}' in scan['text']}")
+ok &= f"SCAN-{tag}" in scan["text"]
 print("RESULT:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

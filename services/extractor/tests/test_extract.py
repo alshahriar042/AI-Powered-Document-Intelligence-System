@@ -27,10 +27,57 @@ def test_digital_pdf_multi_page(tmp_path):
     assert not pages[0]["needs_ocr"]
 
 
-def test_blank_page_flagged_for_ocr(tmp_path):
+def test_blank_page_goes_to_ocr_and_is_low_confidence(tmp_path):
     p = make_pdf(tmp_path / "b.pdf", ["Invoice No: INV-1 Total 100.00", ""])
     pages = extract.extract_pdf(p, 1, 2)
-    assert pages[1]["needs_ocr"] is True
+    assert pages[0]["method"] == "text"
+    assert pages[1]["method"] == "ocr" and pages[1]["low_confidence"] is True
+
+
+INVOICE_LINES = ["INVOICE", "Invoice No: INV-2041", "Date: 14/10/2026", "Supplier: Acme Trading Ltd", "Total: 1,250.00 BDT"]
+
+
+def invoice_image(rotate=0, skew=0.0, noise=False) -> Image.Image:
+    from PIL import ImageDraw, ImageFont
+    img = Image.new("RGB", (1700, 1100), "white")
+    d = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=48)
+    for i, line in enumerate(INVOICE_LINES):
+        d.text((120, 120 + i * 110), line, fill="black", font=font)
+    if skew:
+        img = img.rotate(skew, expand=True, fillcolor="white")
+    if rotate:
+        img = img.rotate(rotate, expand=True, fillcolor="white")
+    if noise:
+        import numpy as np
+        arr = np.array(img)
+        rng = np.random.default_rng(1)
+        mask = rng.random(arr.shape[:2]) < 0.01
+        arr[mask] = 0
+        img = Image.fromarray(arr)
+    return img
+
+
+@pytest.mark.parametrize("kw", [{}, {"skew": 3}, {"noise": True}, {"rotate": 90}])
+def test_ocr_recovers_invoice_text(tmp_path, kw):
+    p = tmp_path / "scan.png"
+    invoice_image(**kw).save(p)
+    page = extract.extract_image(p)[0]
+    assert "INV-2041" in page["text"]
+    assert "1,250.00" in page["text"]
+    assert page["ocr_confidence"] > 60
+
+
+def test_scanned_pdf_is_ocrd(tmp_path):
+    img_path = tmp_path / "scan.png"
+    invoice_image(skew=2).save(img_path)
+    doc = fitz.open()
+    page = doc.new_page(width=1700 * 72 / 200, height=1100 * 72 / 200)
+    page.insert_image(page.rect, filename=str(img_path))
+    p = tmp_path / "scan.pdf"
+    doc.save(p)
+    res = extract.extract_pdf(p, 1, 1)[0]
+    assert res["method"] == "ocr" and "INV-2041" in res["text"]
 
 
 def test_page_batch_range(tmp_path):

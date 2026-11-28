@@ -52,19 +52,27 @@ export class DocumentProcessor extends WorkerHost {
     const { pages = 0 } = await this.extractor.inspect(file, kind);
     await this.prisma.document.update({ where: { id }, data: { pageCount: pages } });
     const batch = kind === 'pdf' ? config.pdfBatchPages : pages;
-    let needsOcr = 0;
+    let ocr = 0;
+    let low = 0;
     for (let from = 1; from <= pages; from += batch) {
       const to = Math.min(from + batch - 1, pages);
       const res = await this.extractor.pages(file, kind, from, to);
       await this.prisma.documentPage.createMany({
         data: res.pages.map((p) => ({
-          documentId: id, pageNo: p.page, text: p.text, method: p.method, needsOcr: p.needs_ocr, error: p.error ?? null,
+          documentId: id,
+          pageNo: p.page,
+          text: p.text,
+          method: p.method,
+          ocrConfidence: p.ocr_confidence ?? null,
+          lowConfidence: p.low_confidence ?? false,
+          error: p.error ?? null,
         })),
       });
-      needsOcr += res.pages.filter((p) => p.needs_ocr).length;
+      ocr += res.pages.filter((p) => p.method === 'ocr').length;
+      low += res.pages.filter((p) => p.low_confidence).length;
       await job.updateProgress(Math.round((to / pages) * 100));
     }
-    return `${pages} page(s), ${needsOcr} need OCR`;
+    return `${pages} page(s), ${ocr} OCR'd, ${low} low confidence`;
   }
 
   private async extractSheets(id: string, file: string, kind: string) {

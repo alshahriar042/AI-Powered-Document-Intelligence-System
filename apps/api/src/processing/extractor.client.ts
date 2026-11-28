@@ -8,7 +8,14 @@ export class FileError extends Error {
   }
 }
 
-export interface ExtractedPage { page: number; text: string; method: string; needs_ocr: boolean; error?: string }
+export interface ExtractedPage {
+  page: number;
+  text: string;
+  method: string;
+  ocr_confidence?: number;
+  low_confidence?: boolean;
+  error?: string;
+}
 export interface ExtractedSheet { sheet: string; columns: string[]; rows: Record<string, string>[]; row_count: number }
 
 @Injectable()

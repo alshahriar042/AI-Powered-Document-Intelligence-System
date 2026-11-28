@@ -65,7 +65,7 @@ model DocumentPage {
   text          String?
   rows          Json?
   method        String // text | ocr | vision | sheet
-  needsOcr      Boolean  @default(false) @map("needs_ocr")
+  lowConfidence Boolean  @default(false) @map("low_confidence") // OCR text unreliable: vision fallback / review
   ocrConfidence Float?   @map("ocr_confidence")
   error         String?
   document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)

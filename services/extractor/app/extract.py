@@ -5,7 +5,9 @@ from pathlib import Path
 
 import fitz  # PyMuPDF
 import pandas as pd
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .ocr import ocr_image
 
 # A page with fewer characters than this is treated as scanned and needs OCR.
 MIN_TEXT_CHARS = 20
@@ -42,18 +44,34 @@ def inspect(path: Path, kind: str) -> dict:
     raise ExtractionError("unsupported", f"Unsupported kind: {kind}")
 
 
+OCR_DPI = 300
+# Below this mean word confidence the page is flagged so the API can try a vision model / manual review.
+LOW_OCR_CONFIDENCE = 60.0
+
+
+def _ocr_result(page: int, img: Image.Image) -> dict:
+    text, conf = ocr_image(img)
+    return {"page": page, "text": text, "method": "ocr", "ocr_confidence": conf,
+            "needs_ocr": False, "low_confidence": conf < LOW_OCR_CONFIDENCE or len(text) < MIN_TEXT_CHARS}
+
+
 def extract_pdf(path: Path, page_from: int, page_to: int) -> list[dict]:
-    """Pages are 1-based and inclusive."""
+    """Pages are 1-based and inclusive. Pages without a text layer are rendered and OCR'd."""
     out = []
     with _open_pdf(path) as doc:
         last = min(page_to, doc.page_count)
         for n in range(page_from, last + 1):
             try:
-                text = doc.load_page(n - 1).get_text("text").strip()
+                page = doc.load_page(n - 1)
+                text = page.get_text("text").strip()
+                if len(text) >= MIN_TEXT_CHARS:
+                    out.append({"page": n, "text": text, "method": "text", "needs_ocr": False})
+                    continue
+                pix = page.get_pixmap(dpi=OCR_DPI)
+                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                out.append(_ocr_result(n, img))
             except Exception as e:  # one bad page must not fail the batch
                 out.append({"page": n, "text": "", "method": "text", "needs_ocr": False, "error": str(e)})
-                continue
-            out.append({"page": n, "text": text, "method": "text", "needs_ocr": len(text) < MIN_TEXT_CHARS})
     return out
 
 
@@ -68,8 +86,17 @@ def _image_frames(path: Path) -> int:
 
 
 def extract_image(path: Path) -> list[dict]:
-    # Text comes from OCR (Day 2); here we only validate and list the frames (multi-page TIFF).
-    return [{"page": n, "text": "", "method": "ocr", "needs_ocr": True} for n in range(1, _image_frames(path) + 1)]
+    """JPG/PNG and every frame of a multi-page TIFF go through OCR."""
+    frames = _image_frames(path)
+    out = []
+    with Image.open(path) as im:
+        for i in range(frames):
+            try:
+                im.seek(i)
+                out.append(_ocr_result(i + 1, ImageOps.exif_transpose(im.copy())))
+            except Exception as e:
+                out.append({"page": i + 1, "text": "", "method": "ocr", "needs_ocr": False, "error": str(e)})
+    return out
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
