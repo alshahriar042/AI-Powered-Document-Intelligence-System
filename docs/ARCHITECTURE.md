@@ -11,7 +11,7 @@ flowchart LR
   A -->|page preview| X
   R --> K[NestJS worker<br/>pipeline]
   K --> P
-  K -->|file -> text / rows| X[Python extractor<br/>FastAPI: PyMuPDF, Tesseract+OpenCV,<br/>pandas/openpyxl/xlrd]
+  K -->|file -> text / rows| X[Python extractor<br/>PyMuPDF, Tesseract+OpenCV,<br/>pandas/openpyxl/xlrd]
   K -->|structured JSON, embeddings| G[Gemini API]
   A -->|query embedding| G
   F[(uploads volume)] --- A
@@ -20,24 +20,20 @@ flowchart LR
 
 | Service | Owns | Scales by |
 |---|---|---|
-| `web` (Next.js) | UI; turns the httpOnly session cookie into a bearer token for the API | replicas |
-| `api` (NestJS) | auth, validation of requests, uploads, review/corrections, search, stats | replicas (stateless) |
-| `worker` (NestJS, same codebase) | the processing pipeline | replicas + `concurrency` |
-| `extractor` (Python) | file → text / OCR / sheet rows / page preview. Stateless, no DB, not exposed outside Docker | replicas (CPU-heavy) |
+| `web` | UI; turns the httpOnly session cookie into a bearer token for the API | replicas |
+| `api` | auth, request validation, uploads, review / corrections, search, stats | replicas (stateless) |
+| `worker` (same codebase as `api`) | the processing pipeline | replicas + concurrency |
+| `extractor` | file → text / OCR / sheet rows / page preview; no DB, not exposed outside Docker | replicas (CPU-heavy) |
 | PostgreSQL + pgvector | all data, full-text index, vector index | — |
-| Redis | BullMQ job queue | — |
+| Redis | BullMQ queue | — |
 
-### Why two languages
-OCR and spreadsheet parsing are strongest in Python (Tesseract, OpenCV, PyMuPDF, pandas). Everything with state —
-API, database, queue, LLM calls, validation — lives in NestJS. The extractor has one narrow job and no database
-access, so it can be scaled or replaced on its own.
+**Two languages:** OCR and spreadsheet parsing are strongest in Python; everything with state (API, DB, queue, LLM,
+validation) is in NestJS. The extractor has one narrow job, so it can be scaled or replaced alone.
 
-### Why pgvector instead of a separate vector database
-One database holds the invoices and their embeddings, so filters (supplier, date, amount, status) and similarity run
-in one SQL query, with one backup and one consistency model. At much larger scale (tens of millions of chunks) a
-dedicated store such as Qdrant would be the next step.
+**pgvector, not a separate vector DB:** filters (supplier, date, amount, status) and similarity run in one SQL query,
+with one backup. A dedicated store (e.g. Qdrant) is the next step at tens of millions of chunks.
 
-## Processing pipeline
+## Pipeline
 
 ```mermaid
 sequenceDiagram
@@ -52,29 +48,31 @@ sequenceDiagram
   API->>Q: job (id = document id, 3 attempts, exponential backoff)
   Q->>W: process
   W->>X: /inspect, then /extract in 25-page batches
-  X-->>W: text per page (PDF text layer, else render 300 DPI + OCR) / sheet rows
+  X-->>W: text per page (PDF text layer, else 300 DPI render + OCR) / sheet rows
   W->>DB: pages (+ OCR confidence)
-  W->>W: segment pages into invoices
-  W->>G: structured extraction (JSON schema), max 4 in parallel, RPM-throttled
-  W->>W: zod check + grounding check (values must appear in source text)
-  W->>DB: invoices, line items, extraction issues
+  W->>W: split pages into sections
+  W->>G: classify + extract (JSON schema), max 4 in parallel, RPM-throttled
+  W->>W: zod check + grounding check
+  W->>DB: invoices / receipts, line items, issues
   W->>DB: validate: rules, duplicates, cross-verification
-  W->>G: embeddings (batch of 100)
-  W->>DB: chunks (vector) ; final status completed / needs_review
+  W->>G: embeddings (records and pages, batches of 100)
+  W->>DB: chunks; final status completed / needs_review
 ```
 
-Every stage writes `processing_events` (started / succeeded / failed, duration, attempt), which is the processing
-history shown in the UI.
-
-**Failure handling.** A bad file (corrupted, encrypted, empty) raises an unrecoverable error: no retries, status
-`failed` with an error code. Transient failures (LLM 429/5xx/timeouts, extractor down) are retried per call with
-backoff and a fallback model; if a job still fails, BullMQ retries it, and **extraction resumes** — invoices already
-saved are skipped, so a 1000-page document is not re-processed (or re-paid) from page 1. `POST /jobs/retry-failed`
-re-queues only processing errors.
-
-**No invented values.** The prompt asks for an exact quote (`evidence`) for every value; the grounding check then
-requires the quote to be in the source text and the value to be in the quote (numbers compared numerically, dates in
-any written form). Anything that fails is set to `null` and flagged for review.
+- **Stage log:** every stage writes `processing_events` (started / succeeded / failed, duration, attempt), shown as
+  the processing history in the UI.
+- **Classification:** each section is `invoice`, `receipt` or `other`. An `other` section creates no record unless an
+  invoice number or total is found in it (then it is kept and sent to review). Receipts do not require a number.
+- **No invented values:** the model must give an exact quote (`evidence`) for each value; the grounding check requires
+  the quote to be in the source text and the value in the quote (numbers compared numerically, dates in any written
+  form). Otherwise the value is set to `null` and flagged.
+- **Failures:** a corrupted / encrypted / empty file fails at once with an error code (no retries). Transient errors
+  (LLM 429/5xx/timeouts, extractor down) are retried with backoff and a fallback model; a failed job is retried by
+  BullMQ and **resumes**: saved records and skipped sections are not sent to the LLM again.
+- **Spreadsheets** are mapped by column headers, without an LLM.
+- **OCR:** grayscale + median blur, Tesseract psm 4; white-on-dark bands inverted; ruled tables read cell by cell
+  (one line per row, `cell | cell`); orientation detection only when the first read is poor. Settings chosen by
+  measurement (see [EVALUATION.md](EVALUATION.md)).
 
 ## Database schema
 
@@ -97,10 +95,11 @@ erDiagram
     text storage_name "random, private"
     int page_count
     enum status "queued|processing|completed|needs_review|failed"
+    text detected_type "invoice|receipt|mixed|other"
+    jsonb skipped_segments "sections classified other"
     text error_code
   }
   document_pages {
-    uuid id PK
     int page_no
     text sheet_name
     text text "GIN full-text index"
@@ -117,11 +116,12 @@ erDiagram
   }
   invoices {
     uuid id PK
+    text document_type "invoice|receipt"
     int page_from
     int page_to
     text sheet_name
     text invoice_number
-    text number_key "folded, indexed"
+    text number_key "folded O/0 I/1, indexed"
     date invoice_date
     text supplier
     text customer
@@ -159,7 +159,9 @@ erDiagram
     jsonb mismatches
   }
   chunks {
-    uuid invoice_id
+    uuid invoice_id "null for page chunks"
+    int page_no
+    text sheet_name
     text text
     vector embedding "768-d, HNSW cosine"
   }
@@ -170,31 +172,39 @@ erDiagram
   }
 ```
 
-Money is stored as `DECIMAL` and compared in integer cents; never floats.
+Money is `DECIMAL`, compared in integer cents, never as floats.
 
 ## Validation rules
 
 | Rule | Severity |
 |---|---|
-| required field missing (number, date, supplier, total) | error |
+| required field missing (number for invoices, date, supplier, total) | error |
 | not a number / negative amount | error |
 | subtotal + tax ≠ total (tolerance 2 cents + 0.05%) | error |
 | line items do not add up to subtotal | error |
-| duplicate: same folded invoice number (and supplier), or same supplier + date + total when a number is missing | error |
+| duplicate: same folded number (and supplier), or same supplier + date + total when the number is missing | error |
 | PDF ↔ PDF / PDF ↔ Excel field mismatch | review |
-| value not found in document text, low field confidence, low OCR confidence | review |
-| qty × price ≠ amount, tax rate > 30 %, future / pre-2000 date, missing currency, no matching record in the other source | warning |
+| value not found in the text, low field confidence, low OCR confidence | review |
+| qty × price ≠ amount, tax rate > 30%, future / pre-2000 date, missing currency, no match in the other source | warning |
 
-`error` and `review` put an invoice in the review queue; warnings are shown but do not block. Issue rows keep a
-stable id across re-validation, and a reviewer's "accept" survives re-validation.
+`error` and `review` send a record to the review queue; warnings do not. Issue ids stay stable across re-validation,
+so a reviewer's "accept" survives it.
+
+## Search
+
+- **Invoices & receipts:** keyword (number, supplier, any word; Postgres full-text + escaped `ILIKE`) or semantic
+  (embedding of the record's fields, items and source text, first 2000 characters), with supplier / date / amount /
+  status filters.
+- **All documents:** the same, per page or sheet, including documents with no invoice. Table rows come back organised
+  with their column names, emails, phones, amounts and dates.
 
 ## Security
 
-- JWT (8 h) on every API route except health and login; passwords hashed with scrypt; admin created from env on
-  first start (no default password in code).
-- Browser never sees the token: Next.js stores it in an `httpOnly`, `SameSite=Strict` cookie and proxies requests.
-- Uploads: type from magic bytes, size limit, random file names, private volume; extractor resolves names inside
-  the upload dir only (no path traversal) and is not published outside the Docker network.
+- JWT (8 h) on every route except health and login; scrypt password hashes; admin created from env on first start;
+  the API refuses to start with a weak `JWT_SECRET`.
+- The browser never sees the token: Next.js keeps it in an `httpOnly`, `SameSite=Strict` cookie and proxies requests.
+- Uploads: type from magic bytes, size limit, random names, private volume; the extractor stays inside the upload
+  directory and is not published outside Docker.
 - Rate limits (login 10/min, upload 20/min, overall 300/min), DTO whitelisting, no stack traces to clients.
-- Document text is passed to the LLM as untrusted data; personal data is not logged.
+- Document text is passed to the LLM as untrusted data; document content is not logged.
 - Corrections are audited (field, old, new, who, when).
