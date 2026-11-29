@@ -68,6 +68,46 @@ def test_ocr_recovers_invoice_text(tmp_path, kw):
     assert page["ocr_confidence"] > 60
 
 
+def ruled_table_image() -> Image.Image:
+    from PIL import ImageDraw, ImageFont
+    rows = [("Item", "Qty", "Amount"), ("Office chair", "2", "9,000.00"), ("Desk lamp", "3", "2,550.00"),
+            ("Printer toner", "1", "3,800.00"), ("Total", "", "15,350.00")]
+    img = Image.new("RGB", (1700, 900), "white")
+    d = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=40)
+    xs, y0, rh = [100, 700, 1000, 1600], 100, 120
+    for r, cells in enumerate(rows):
+        for c, text in enumerate(cells):
+            d.text((xs[c] + 20, y0 + r * rh + 35), text, fill="black", font=font)
+    for r in range(len(rows) + 1):
+        d.line([(xs[0], y0 + r * rh), (xs[-1], y0 + r * rh)], fill="black", width=4)
+    for x in xs:
+        d.line([(x, y0), (x, y0 + len(rows) * rh)], fill="black", width=4)
+    return img
+
+
+def test_ruled_table_lines_are_removed_and_cells_read(tmp_path):
+    from app import ocr
+    import cv2
+    gray = cv2.medianBlur(ocr._to_gray(ruled_table_image()), 3)
+    _, removed = ocr.remove_rules(gray)
+    assert removed
+    p = tmp_path / "table.png"
+    ruled_table_image().save(p)
+    text = extract.extract_image(p)[0]["text"]
+    for value in ("Office chair", "9,000.00", "Printer toner", "15,350.00"):
+        assert value in text
+    assert "|" not in text
+
+
+def test_plain_page_is_not_altered():
+    from app import ocr
+    import cv2
+    gray = cv2.medianBlur(ocr._to_gray(invoice_image()), 3)
+    out, removed = ocr.remove_rules(gray)
+    assert not removed and out is gray
+
+
 def test_scanned_pdf_is_ocrd(tmp_path):
     img_path = tmp_path / "scan.png"
     invoice_image(skew=2).save(img_path)
