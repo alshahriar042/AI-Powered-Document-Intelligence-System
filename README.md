@@ -90,7 +90,7 @@ All routes are under `/api` and need `Authorization: Bearer <token>` except `hea
 | PATCH | `/invoices/:id` | manual correction / `resolve_issue_ids` |
 | GET | `/review-queue` | invoices needing review |
 | GET | `/cross-verifications?status=` | matched / mismatched / missing |
-| GET | `/search?q=&mode=keyword|semantic&scope=records|documents&…` | records: invoices/receipts with supplier/date/amount/status filters · documents: any processed document per page, with type/format/status filters |\|semantic&supplier=&dateFrom=&dateTo=&minTotal=&maxTotal=&status=` | search |
+| GET | `/search?q=&mode=keyword\|semantic&scope=records\|documents&…` | records: invoices/receipts with supplier/date/amount/status filters · documents: any processed document, per page, with type/format/status filters |
 | GET | `/stats` | counts, success/failure rate, average processing time |
 
 Example:
