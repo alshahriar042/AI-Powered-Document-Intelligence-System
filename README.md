@@ -1,12 +1,12 @@
 # DocIntel — AI-Powered Document Intelligence System
 
-Upload invoices and financial documents (PDF, scanned PDF, JPG, PNG, TIFF, XLSX, XLS, CSV). The system extracts the
+Upload business documents (PDF, scanned PDF, JPG, PNG, TIFF, XLSX, XLS, CSV). The system extracts the
 text (OCR where needed), pulls out invoice fields with an LLM **without inventing values**, validates the numbers,
 finds duplicates, cross-checks PDFs against other PDFs and Excel ledgers, and makes everything searchable by keyword
 and by meaning. Reviewers fix flagged invoices in a web UI next to the source page.
 
-**Measured on a labeled dataset (84 invoices, 43 files):** 99.7% field accuracy, 100% document success rate,
-0 missed invoices, every planted error detected, 1 of 69 clean invoices sent to review.
+**Measured on a labeled dataset (50 files: invoices, receipts, ledgers, non-invoice documents):** 99.6% field accuracy, 48/48 document types correct, 100% document success rate,
+0 missed records, every planted error detected, 1 of 73 clean records sent to review.
 See [docs/EVALUATION.md](docs/EVALUATION.md) — including its limits.
 
 | | |
@@ -40,7 +40,7 @@ docker compose up -d --build
 | Variable | Default | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | — | required |
-| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | extraction models |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | extraction models (each has its own free daily quota) |
 | `GEMINI_RPM` | 30 | requests per minute per worker; raise on a paid tier |
 | `JWT_SECRET` | — | required |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | first user, created when the user table is empty |
@@ -90,7 +90,7 @@ All routes are under `/api` and need `Authorization: Bearer <token>` except `hea
 | PATCH | `/invoices/:id` | manual correction / `resolve_issue_ids` |
 | GET | `/review-queue` | invoices needing review |
 | GET | `/cross-verifications?status=` | matched / mismatched / missing |
-| GET | `/search?q=&mode=keyword\|semantic&supplier=&dateFrom=&dateTo=&minTotal=&maxTotal=&status=` | search |
+| GET | `/search?q=&mode=keyword|semantic&scope=records|documents&…` | records: invoices/receipts with supplier/date/amount/status filters · documents: any processed document per page, with type/format/status filters |\|semantic&supplier=&dateFrom=&dateTo=&minTotal=&maxTotal=&status=` | search |
 | GET | `/stats` | counts, success/failure rate, average processing time |
 
 Example:
