@@ -77,6 +77,17 @@ export class InvoicesService {
         });
       }
 
+      if (dto.document_type !== undefined && dto.document_type !== inv.documentType) {
+        await tx.correction.create({
+          data: { invoiceId: id, field: 'document_type', oldValue: inv.documentType, newValue: dto.document_type, correctedBy: by },
+        });
+        data.documentType = dto.document_type;
+        await tx.validationIssue.updateMany({
+          where: { invoiceId: id, rule: 'uncertain_document_type', resolvedAt: null },
+          data: { resolvedAt: now },
+        });
+      }
+
       if (dto.line_items !== undefined) {
         const before = inv.lineItems.map((l) => ({ description: l.description, quantity: show(l.quantity), unit_price: show(l.unitPrice), amount: show(l.amount) }));
         await tx.correction.create({
@@ -123,6 +134,13 @@ export class InvoicesService {
     if (oldKey && oldKey !== updated.numberKey) {
       const former = await this.prisma.invoice.findMany({ where: { numberKey: oldKey, documentId: { not: inv.documentId } } });
       for (const docId of new Set(former.map((f) => f.documentId))) await this.validation.validateDocument(docId);
+    }
+    if (dto.document_type !== undefined) {
+      const types = await this.prisma.invoice.findMany({ where: { documentId: inv.documentId }, distinct: ['documentType'], select: { documentType: true } });
+      await this.prisma.document.update({
+        where: { id: inv.documentId },
+        data: { detectedType: types.length === 1 ? types[0].documentType : 'mixed' },
+      });
     }
     await this.validation.refreshDocumentStatus(inv.documentId);
     try {

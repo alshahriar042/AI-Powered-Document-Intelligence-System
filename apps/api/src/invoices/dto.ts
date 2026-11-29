@@ -25,6 +25,9 @@ export class CorrectionDto {
   @ApiPropertyOptional() @IsOptional() @Matches(AMOUNT) total?: string | null;
   @ApiPropertyOptional({ example: 'BDT' }) @IsOptional() @Matches(/^[A-Z]{3}$/) currency?: string | null;
 
+  @ApiPropertyOptional({ enum: ['invoice', 'receipt'], description: 'Fix the record type (receipts do not need a number)' })
+  @IsOptional() @IsIn(['invoice', 'receipt']) document_type?: 'invoice' | 'receipt';
+
   @ApiPropertyOptional({ type: [LineItemDto] })
   @IsOptional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => LineItemDto)
   line_items?: LineItemDto[];
@@ -41,7 +44,8 @@ export class SearchQueryDto {
   @ApiPropertyOptional({ enum: ['invoice', 'receipt', 'mixed', 'other'] }) @IsOptional() @IsIn(['invoice', 'receipt', 'mixed', 'other']) type?: string;
   @ApiPropertyOptional({ enum: ['pdf', 'image', 'xlsx', 'xls', 'csv'] }) @IsOptional() @IsIn(['pdf', 'image', 'xlsx', 'xls', 'csv']) kind?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) supplier?: string;
-  @ApiPropertyOptional() @IsOptional() @IsIn(['completed', 'needs_review']) status?: string;
+  @ApiPropertyOptional({ description: 'records: completed | needs_review; documents: also queued | processing | failed' })
+  @IsOptional() @IsIn(['queued', 'processing', 'completed', 'needs_review', 'failed']) status?: string;
   @ApiPropertyOptional() @IsOptional() @IsISO8601() dateFrom?: string;
   @ApiPropertyOptional() @IsOptional() @IsISO8601() dateTo?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @Min(0) minTotal?: number;

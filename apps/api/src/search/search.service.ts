@@ -13,6 +13,11 @@ export interface SearchFilters {
 }
 
 const MAX_CHUNK_TEXT = 2000;
+
+/** ILIKE pattern for "contains", with the user's %, _ and \ matched literally (backslash is Postgres' LIKE escape). */
+export function likeContains(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
 const vec = (v: number[]) => `[${v.join(',')}]`;
 
 /** Owns the search index (chunks + embeddings) and both search modes. */
@@ -47,8 +52,8 @@ export class SearchService {
     const vectors = await this.llm.embed(texts, 'RETRIEVAL_DOCUMENT');
     for (let i = 0; i < usable.length; i++) {
       await this.prisma.$executeRaw`
-        INSERT INTO chunks (id, document_id, invoice_id, page_no, text, embedding)
-        VALUES (gen_random_uuid(), ${documentId}, NULL, ${usable[i].pageNo}, ${texts[i]}, ${vec(vectors[i])}::vector)`;
+        INSERT INTO chunks (id, document_id, invoice_id, page_no, sheet_name, text, embedding)
+        VALUES (gen_random_uuid(), ${documentId}, NULL, ${usable[i].pageNo}, ${usable[i].sheetName}, ${texts[i]}, ${vec(vectors[i])}::vector)`;
     }
     return usable.length;
   }
@@ -67,8 +72,9 @@ export class SearchService {
             orderBy: { pageNo: 'asc' },
           })
         : [];
+      const label = inv.documentType === 'receipt' ? 'Receipt' : 'Invoice';
       const facts = [
-        `Invoice ${inv.invoiceNumber ?? 'unknown'}`,
+        inv.invoiceNumber ? `${label} ${inv.invoiceNumber}` : label,
         inv.supplier && `from ${inv.supplier}`,
         inv.customer && `to ${inv.customer}`,
         inv.invoiceDate && `dated ${inv.invoiceDate.toISOString().slice(0, 10)}`,
@@ -90,9 +96,10 @@ export class SearchService {
   /** Keyword: invoice number / supplier / customer match, or full-text match in the invoice's source pages. */
   async keyword(q: string, f: SearchFilters, limit: number) {
     const text = q.trim();
+    const like = likeContains(text);
     const match = text
       ? Prisma.sql`AND (
-          i.invoice_number ILIKE ${'%' + text + '%'} OR i.supplier ILIKE ${'%' + text + '%'} OR i.customer ILIKE ${'%' + text + '%'}
+          i.invoice_number ILIKE ${like} OR i.supplier ILIKE ${like} OR i.customer ILIKE ${like}
           OR (i.sheet_name IS NULL AND EXISTS (SELECT 1 FROM document_pages p WHERE p.document_id = i.document_id
                      AND p.page_no BETWEEN i.page_from AND coalesce(i.page_to, i.page_from)
                      AND to_tsvector('simple', coalesce(p.text, '')) @@ websearch_to_tsquery('simple', ${text}))))`
@@ -103,7 +110,10 @@ export class SearchService {
       ORDER BY i.invoice_date DESC NULLS LAST, i.created_at DESC LIMIT ${limit}`;
   }
 
-  /** Documents by keyword: full-text over every page / sheet, or the file name. One row per matching page. */
+  /**
+   * Documents by keyword. A file-name match is one row per document (including documents with no pages, e.g. failed
+   * ones) and ranks first; text matches are one row per matching page / sheet with a highlighted snippet.
+   */
   async keywordDocuments(q: string, f: DocumentFilters, limit: number) {
     const text = q.trim();
     if (!text) {
@@ -112,14 +122,19 @@ export class SearchService {
         FROM documents d WHERE true ${docFilters(f)} ORDER BY d.created_at DESC LIMIT ${limit}`;
     }
     return this.prisma.$queryRaw`
-      SELECT ${DOC_SELECT}, p.page_no AS "pageNo", p.sheet_name AS "sheetName",
-        ts_headline('simple', coalesce(p.text, ''), websearch_to_tsquery('simple', ${text}),
-                    'MaxWords=35, MinWords=12, MaxFragments=2, StartSel=[[, StopSel=]]') AS snippet
-      FROM document_pages p JOIN documents d ON d.id = p.document_id
-      WHERE (to_tsvector('simple', coalesce(p.text, '')) @@ websearch_to_tsquery('simple', ${text})
-             OR d.original_name ILIKE ${'%' + text + '%'}) ${docFilters(f)}
-      ORDER BY ts_rank(to_tsvector('simple', coalesce(p.text, '')), websearch_to_tsquery('simple', ${text})) DESC,
-               d.created_at DESC
+      SELECT * FROM (
+        SELECT ${DOC_SELECT}, NULL::int AS "pageNo", NULL::text AS "sheetName", NULL::text AS snippet, 2.0::float AS rank
+        FROM documents d
+        WHERE d.original_name ILIKE ${likeContains(text)} ${docFilters(f)}
+        UNION ALL
+        SELECT ${DOC_SELECT}, p.page_no, p.sheet_name,
+          ts_headline('simple', coalesce(p.text, ''), websearch_to_tsquery('simple', ${text}),
+                      'MaxWords=35, MinWords=12, MaxFragments=2, StartSel=[[, StopSel=]]'),
+          ts_rank(to_tsvector('simple', coalesce(p.text, '')), websearch_to_tsquery('simple', ${text}))::float
+        FROM document_pages p JOIN documents d ON d.id = p.document_id
+        WHERE to_tsvector('simple', coalesce(p.text, '')) @@ websearch_to_tsquery('simple', ${text}) ${docFilters(f)}
+      ) hits
+      ORDER BY rank DESC, "createdAt" DESC
       LIMIT ${limit}`;
   }
 
@@ -128,7 +143,9 @@ export class SearchService {
     if (!q.trim()) return [];
     const [v] = await this.llm.embed([q], 'RETRIEVAL_QUERY');
     return this.prisma.$queryRaw`
-      SELECT ${DOC_SELECT}, c.page_no AS "pageNo", NULL AS "sheetName", left(c.text, 300) AS snippet,
+      SELECT ${DOC_SELECT}, c.page_no AS "pageNo", c.sheet_name AS "sheetName",
+        -- drop the "<file>, page N:" label that is only there to give the embedding context
+        left(substr(c.text, strpos(c.text, E'\n') + 1), 300) AS snippet,
         round((1 - (c.embedding <=> ${vec(v)}::vector))::numeric, 4) AS score
       FROM chunks c JOIN documents d ON d.id = c.document_id
       WHERE c.invoice_id IS NULL AND c.embedding IS NOT NULL ${docFilters(f)}
@@ -169,7 +186,7 @@ const SELECT = Prisma.sql`i.id, i.document_id AS "documentId", i.document_type A
 
 function filters(f: SearchFilters): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
-  if (f.supplier) parts.push(Prisma.sql`AND i.supplier ILIKE ${'%' + f.supplier + '%'}`);
+  if (f.supplier) parts.push(Prisma.sql`AND i.supplier ILIKE ${likeContains(f.supplier)}`);
   if (f.status) parts.push(Prisma.sql`AND i.status::text = ${f.status}`);
   if (f.dateFrom) parts.push(Prisma.sql`AND i.invoice_date >= ${f.dateFrom}::date`);
   if (f.dateTo) parts.push(Prisma.sql`AND i.invoice_date <= ${f.dateTo}::date`);

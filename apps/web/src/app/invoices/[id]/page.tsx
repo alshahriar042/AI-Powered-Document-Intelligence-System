@@ -120,7 +120,15 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">{inv.documentType === 'receipt' ? 'Receipt' : 'Invoice'} {inv.invoiceNumber ?? '(no number)'}</h1>
         <Badge value={inv.status} />
-        <Badge value={inv.documentType} />
+        <label className="flex items-center gap-1 text-xs text-slate-500">
+          Type
+          <select aria-label="Record type" value={inv.documentType} disabled={saving}
+            onChange={(e) => submit({ document_type: e.target.value }, `Saved as ${e.target.value} and re-validated`)}
+            className="rounded border border-slate-300 px-1 py-0.5 text-xs">
+            <option value="invoice">invoice</option>
+            <option value="receipt">receipt</option>
+          </select>
+        </label>
         <Link className="text-sm text-blue-700 hover:underline" href={`/documents/${inv.documentId}`}>{inv.document.originalName}</Link>
       </div>
       {msg && <div role="status" className={`rounded px-3 py-2 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>{msg.text}</div>}

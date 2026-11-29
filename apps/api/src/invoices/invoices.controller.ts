@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../auth/auth';
 import { DocumentsService } from '../documents/documents.service';
@@ -41,6 +41,9 @@ export class InvoicesController {
       const f = { status: q.status, type: q.type, kind: q.kind };
       const results = mode === 'semantic' ? await this.search.semanticDocuments(text, f, limit) : await this.search.keywordDocuments(text, f, limit);
       return { mode, scope: 'documents', results };
+    }
+    if (q.status && !['completed', 'needs_review'].includes(q.status)) {
+      throw new BadRequestException('status for invoices/receipts must be completed or needs_review');
     }
     const filters = { supplier: q.supplier, status: q.status, dateFrom: q.dateFrom, dateTo: q.dateTo, minTotal: q.minTotal, maxTotal: q.maxTotal };
     const results = mode === 'semantic' ? await this.search.semantic(text, filters, limit) : await this.search.keyword(text, filters, limit);

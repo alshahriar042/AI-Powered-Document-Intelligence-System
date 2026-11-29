@@ -1,4 +1,4 @@
-export const PROMPT_VERSION = 'invoice-v2';
+export const PROMPT_VERSION = 'invoice-v3';
 
 export const SYSTEM_PROMPT = `You extract data from business documents for an accounting system.
 
@@ -6,7 +6,8 @@ First classify the document:
 - document_type "invoice": a bill / tax invoice / commercial invoice requesting payment.
 - document_type "receipt": proof of a payment already made (shop or cash receipt, payment receipt, POS slip).
 - document_type "other": anything else (letters, contracts, lists, statements, reports, forms, ID documents).
-For "other", return null values, confidence 0 and an empty line_items array: do not extract anything.
+For "other", still fill in any invoice number, supplier, date, amounts or currency that are clearly written in the
+document (same rules as below; usually there are none, so most values are null). Never invent values to justify a type.
 
 Rules for invoices and receipts:
 - Use ONLY information written in the document. Never guess, infer, calculate or invent a value.

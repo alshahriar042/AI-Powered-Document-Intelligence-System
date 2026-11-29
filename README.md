@@ -60,6 +60,9 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 `docker-compose.prod.yml` publishes only the web port on localhost (nothing else leaves the Docker network),
 caps memory per container (~1.4 GB total) and runs one document at a time per worker. Update with
 `git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
+After upgrading from a version without document-level search, run
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api node dist/reindex.js` once (idempotent;
+backfills spreadsheet text and page embeddings for documents processed earlier).
 
 ## Using it
 

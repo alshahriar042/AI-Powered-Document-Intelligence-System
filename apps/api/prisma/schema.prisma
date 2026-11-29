@@ -44,6 +44,7 @@ model Document {
   pageCount    Int?           @map("page_count")
   status       DocumentStatus @default(queued)
   detectedType String?        @map("detected_type") // invoice | receipt | mixed | other (no invoice/receipt found)
+  skippedSegments Json?       @map("skipped_segments") // first pages of sections classified "other" (resume without re-calling the LLM)
   errorCode    String?        @map("error_code")
   errorMessage String?        @map("error_message")
   createdAt    DateTime       @default(now()) @map("created_at")
@@ -181,6 +182,7 @@ model Chunk {
   documentId String                      @map("document_id")
   invoiceId  String?                     @map("invoice_id")
   pageNo     Int?                        @map("page_no")
+  sheetName  String?                     @map("sheet_name")
   text       String
   embedding  Unsupported("vector(768)")?
   document   Document                    @relation(fields: [documentId], references: [id], onDelete: Cascade)

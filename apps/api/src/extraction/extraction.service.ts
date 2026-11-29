@@ -25,19 +25,27 @@ export interface ExtractionSummary {
 export type RecordDecision = { save: false } | { save: true; type: 'invoice' | 'receipt'; reclassified: boolean };
 
 /**
- * Whether a (grounded) extraction becomes an invoice/receipt record. "other" is only trusted when no key value was
- * found: if the model calls a page "other" but an invoice number, supplier or total is in the text, the record is
- * kept and sent to review, so a misclassification can never silently drop an invoice.
+ * Whether a (grounded) extraction becomes an invoice/receipt record. "other" is only trusted when no invoice number
+ * and no total was found: if the model calls a page "other" but one of them is in the text, the record is kept and
+ * sent to review, so a misclassification does not silently drop an invoice.
  */
-export function recordDecision(ex: Extraction): RecordDecision {
+export function recordDecision(ex: Extraction, text: string): RecordDecision {
   if (ex.document_type !== 'other') return { save: true, type: ex.document_type, reclassified: false };
-  const found = [ex.invoice_number, ex.supplier_name, ex.total].some((f) => f.value !== null);
-  return found ? { save: true, type: 'invoice', reclassified: true } : { save: false };
+  // a sender's name alone (e.g. a letterhead) is not evidence of a bill; a number or an amount due is
+  const found = ex.invoice_number.value !== null || ex.total.value !== null;
+  if (!found) return { save: false };
+  // kept despite the "other" label: pick the type the text itself points to, so a receipt is not held to invoice rules
+  const type = /\breceipt\b/i.test(text) && !/\binvoice\b/i.test(text) ? 'receipt' : 'invoice';
+  return { save: true, type, reclassified: true };
 }
 
-/** Document-level type from the records found in it. */
-export function detectedType(types: Set<string>): string {
-  if (!types.size) return 'other';
+/**
+ * Document-level type from what extraction saw. "other" only when the model actually classified sections as
+ * non-invoice; nothing to classify at all (no OCR text, no mappable sheet rows) gives null, so the document goes to
+ * review instead of being silently completed.
+ */
+export function detectedType(types: Set<string>, skippedAsOther: number): string | null {
+  if (!types.size) return skippedAsOther > 0 ? 'other' : null;
   return types.size === 1 ? [...types][0] : 'mixed';
 }
 
@@ -77,6 +85,11 @@ export class ExtractionService {
     sum.invoices = done.length;
     sum.needsReview = done.filter((d) => d.status === 'needs_review').length;
     for (const d of done) sum.types.add(d.documentType);
+    // sections an earlier attempt already classified "other": not sent to the LLM again
+    const doc = await this.prisma.document.findUniqueOrThrow({ where: { id: documentId }, select: { skippedSegments: true } });
+    const skippedBefore = new Set(((doc.skippedSegments ?? []) as number[]));
+    for (const p of skippedBefore) donePages.add(p);
+    sum.skipped = skippedBefore.size;
     const segments = segmentPages(pages.map((p) => ({ pageNo: p.pageNo ?? 0, text: p.text ?? '' }))).filter(
       (s) => !donePages.has(s.pageFrom),
     );
@@ -87,9 +100,13 @@ export class ExtractionService {
         segments.slice(i, i + PARALLEL_CALLS).map(async (seg) => {
           const ex = await this.callModel(seg.text, sum);
           const { result, flags } = ground(ex, seg.text);
-          const decision = recordDecision(result);
+          const decision = recordDecision(result, seg.text);
           if (!decision.save) {
             sum.skipped++;
+            // single-statement append: safe with the parallel calls of this loop
+            await this.prisma.$executeRaw`
+              UPDATE documents SET skipped_segments = coalesce(skipped_segments, '[]'::jsonb) || to_jsonb(${seg.pageFrom}::int)
+              WHERE id = ${documentId}`;
             return;
           }
           let lowOcr = false;
@@ -106,7 +123,7 @@ export class ExtractionService {
   }
 
   private async setDetectedType(documentId: string, sum: ExtractionSummary) {
-    await this.prisma.document.update({ where: { id: documentId }, data: { detectedType: detectedType(sum.types) } });
+    await this.prisma.document.update({ where: { id: documentId }, data: { detectedType: detectedType(sum.types, sum.skipped) } });
   }
 
   /** One retry when the model output does not match the schema. */

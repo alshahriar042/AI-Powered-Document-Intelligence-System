@@ -1,5 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { createHash } from 'crypto';
 import { createReadStream, promises as fs } from 'fs';
@@ -116,7 +117,7 @@ export class DocumentsService {
     // reprocess = start clean (a worker retry, by contrast, resumes)
     await this.prisma.$transaction([
       this.prisma.invoice.deleteMany({ where: { documentId: id } }),
-      this.prisma.document.update({ where: { id }, data: { status: 'queued', detectedType: null, errorCode: null, errorMessage: null } }),
+      this.prisma.document.update({ where: { id }, data: { status: 'queued', detectedType: null, skippedSegments: Prisma.DbNull, errorCode: null, errorMessage: null } }),
     ]);
     const job = await this.queue.getJob(id);
     if (job) await job.remove().catch(() => undefined); // a finished/failed job with the same id would block re-adding

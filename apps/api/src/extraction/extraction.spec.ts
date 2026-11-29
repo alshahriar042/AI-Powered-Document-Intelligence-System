@@ -4,6 +4,15 @@ import { segmentPages } from './segment';
 import { mapSheetRows } from './sheet-mapper';
 import { detectedType, recordDecision, reviewReasons } from './extraction.service';
 import { sheetText } from '../processing/document.processor';
+import { likeContains } from '../search/search.service';
+
+describe('likeContains', () => {
+  it('matches %, _ and backslash literally', () => {
+    expect(likeContains('INV_20%')).toBe('%INV\\_20\\%%');
+    expect(likeContains('a\\b')).toBe('%a\\\\b%');
+    expect(likeContains('plain')).toBe('%plain%');
+  });
+});
 
 const f = (value: string | null, evidence: string | null, confidence = 0.95): Field => ({ value, evidence, confidence, source_page: 1 });
 
@@ -144,24 +153,35 @@ describe('document type', () => {
     });
 
   it('skips a section classified "other" with no invoice values (no empty records)', () => {
-    expect(recordDecision(empty())).toEqual({ save: false });
+    expect(recordDecision(empty(), 'Dear partner, our office moves')).toEqual({ save: false });
   });
 
-  it('keeps an "other" section that still has invoice values, and marks it for review', () => {
-    expect(recordDecision(empty({ total: f('100.00', 'Total 100.00') }))).toEqual({ save: true, type: 'invoice', reclassified: true });
+  it('a letterhead name alone does not turn "other" into an invoice', () => {
+    expect(recordDecision(empty({ supplier_name: f('ACME Ltd', 'ACME Ltd') }), 'ACME Ltd\nDear partner')).toEqual({ save: false });
+  });
+
+  it('keeps an "other" section that still has a number or total, and marks it for review', () => {
+    expect(recordDecision(empty({ total: f('100.00', 'Total 100.00') }), 'Bill Total 100.00'))
+      .toEqual({ save: true, type: 'invoice', reclassified: true });
     const r = reviewReasons(empty(), [{ field: 'document_type', reason: 'x' }], false).map((x) => x.rule);
     expect(r).toEqual(['uncertain_document_type']);
   });
 
-  it('keeps invoices and receipts as their type', () => {
-    expect(recordDecision(extraction())).toEqual({ save: true, type: 'invoice', reclassified: false });
-    expect(recordDecision(extraction({ document_type: 'receipt' }))).toEqual({ save: true, type: 'receipt', reclassified: false });
+  it('a kept "other" section that reads like a receipt is saved as a receipt (no number required)', () => {
+    expect(recordDecision(empty({ total: f('703.50', 'TOTAL PAID: Tk 703.50') }), 'CASH RECEIPT\nTOTAL PAID: Tk 703.50'))
+      .toEqual({ save: true, type: 'receipt', reclassified: true });
   });
 
-  it('derives the document type from its records', () => {
-    expect(detectedType(new Set())).toBe('other');
-    expect(detectedType(new Set(['receipt']))).toBe('receipt');
-    expect(detectedType(new Set(['invoice', 'receipt']))).toBe('mixed');
+  it('keeps invoices and receipts as their type', () => {
+    expect(recordDecision(extraction(), SOURCE)).toEqual({ save: true, type: 'invoice', reclassified: false });
+    expect(recordDecision(extraction({ document_type: 'receipt' }), SOURCE)).toEqual({ save: true, type: 'receipt', reclassified: false });
+  });
+
+  it('derives the document type; "other" only when the model classified sections as other', () => {
+    expect(detectedType(new Set(), 2)).toBe('other');
+    expect(detectedType(new Set(), 0)).toBeNull(); // no text / no mappable rows -> review, not completed
+    expect(detectedType(new Set(['receipt']), 0)).toBe('receipt');
+    expect(detectedType(new Set(['invoice', 'receipt']), 1)).toBe('mixed');
   });
 
   it('grounding keeps the document type', () => {

@@ -5,6 +5,7 @@
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "worker": "node dist/worker.js",
+    "reindex": "node dist/reindex.js",
     "test": "jest"
   },
   "dependencies": {

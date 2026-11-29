@@ -1,0 +1,18 @@
+fix 1: nothing to classify must go to review, not 'completed as other'
+  PASS  blank scan -> needs_review, type unset needs_review None
+  PASS  unmappable CSV -> needs_review, type unset needs_review None
+fix 3: document search accepts every status
+  PASS  status=failed -> 200 and finds the failed file 200
+  PASS  records scope rejects status=failed with 400 
+fix 4: file-name match is one row per document, incl. documents without pages
+  PASS  5-page file found once by name 1
+  PASS  failed file (no pages) found by name 
+fix 10: % and _ are literal
+  PASS  '%' does not match every file name 0
+fix 5: record type can be corrected; receipts need no number
+  PASS  receipt-like file -> receipt record receipt
+  PASS  as invoice: missing number is an error 
+  FAIL  back to receipt: no number error, completed needs_review
+  PASS  type changes audited 
+
+RESULT: FAIL
