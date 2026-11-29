@@ -1,0 +1,36 @@
+﻿docker.exe :  Container docintel-extractor-run-09918b69ca1c Creating 
+At line:1 char:605
++ ... ocker.exe"; & $d compose run --rm -u root -v "${PWD}/services/extract ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container doci...9ca1c Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container docintel-extractor-run-09918b69ca1c Created 
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-8.3.4, pluggy-1.7.0 -- /usr/local/bin/python
+cachedir: .pytest_cache
+rootdir: /app
+plugins: anyio-4.16.0
+collecting ... collected 19 items
+
+tests/test_extract.py::test_digital_pdf_multi_page PASSED                [  5%]
+tests/test_extract.py::test_blank_page_goes_to_ocr_and_is_low_confidence PASSED [ 10%]
+tests/test_extract.py::test_ocr_recovers_invoice_text[kw0] PASSED        [ 15%]
+tests/test_extract.py::test_ocr_recovers_invoice_text[kw1] PASSED        [ 21%]
+tests/test_extract.py::test_ocr_recovers_invoice_text[kw2] PASSED        [ 26%]
+tests/test_extract.py::test_ocr_recovers_invoice_text[kw3] PASSED        [ 31%]
+tests/test_extract.py::test_scanned_pdf_is_ocrd PASSED                   [ 36%]
+tests/test_extract.py::test_page_batch_range PASSED                      [ 42%]
+tests/test_extract.py::test_corrupted_pdf PASSED                         [ 47%]
+tests/test_extract.py::test_encrypted_pdf PASSED                         [ 52%]
+tests/test_extract.py::test_xlsx_multiple_sheets PASSED                  [ 57%]
+tests/test_extract.py::test_csv_delimiters[,] PASSED                     [ 63%]
+tests/test_extract.py::test_csv_delimiters[;] PASSED                     [ 68%]
+tests/test_extract.py::test_csv_delimiters[\t] PASSED                    [ 73%]
+tests/test_extract.py::test_csv_cp1252_encoding PASSED                   [ 78%]
+tests/test_extract.py::test_empty_csv PASSED                             [ 84%]
+tests/test_extract.py::test_multipage_tiff PASSED                        [ 89%]
+tests/test_extract.py::test_render_preview PASSED                        [ 94%]
+tests/test_extract.py::test_corrupted_image PASSED                       [100%]
+
+============================= 19 passed in 10.99s ==============================

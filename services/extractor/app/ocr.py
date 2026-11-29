@@ -1,10 +1,21 @@
-"""OCR for scanned pages and photos: OpenCV cleanup -> Tesseract, with a mean word confidence (0-100)."""
+"""OCR for scanned pages and photos: light OpenCV cleanup -> Tesseract, with a mean word confidence (0-100).
+
+Settings were chosen by measurement (eval/ocr_experiment.py, 76 ground-truth values on scanned/photo/PNG/TIFF files):
+  previous pipeline (always OSD + Otsu + deskew, psm 3): 84.2%, one page read as empty
+  Otsu, no deskew, psm 3: 94.7% · grayscale psm 3: 97.4% · grayscale psm 4: 97.4% · grayscale psm 6: 98.7%
+The deskew step did most of the damage (spaces inside numbers, "S}" for "SI", a blank page). psm 4 vs 6 differs by a
+single value, so psm 4 (better for column layouts) is kept. Orientation detection is ~3x slower, so it only runs when
+the upright attempt reads badly.
+"""
 import cv2
 import numpy as np
 import pytesseract
 from PIL import Image
 
 MIN_WIDTH = 1600  # upscale small images; Tesseract works best around 300 DPI
+CONFIG = "--oem 1 --psm 4"
+RETRY_BELOW_CONFIDENCE = 60.0
+MIN_TEXT_CHARS = 20
 
 
 def _to_gray(img: Image.Image) -> np.ndarray:
@@ -16,42 +27,31 @@ def _to_gray(img: Image.Image) -> np.ndarray:
     return gray
 
 
-def _rotate_upright(gray: np.ndarray) -> np.ndarray:
-    """Fix 90/180/270 rotation using Tesseract's orientation detection (skipped when it cannot tell)."""
+def _rotate_upright(gray: np.ndarray) -> np.ndarray | None:
+    """Rotation fixed by Tesseract's orientation detection; None when it is upright or cannot tell."""
     try:
         osd = pytesseract.image_to_osd(gray, output_type=pytesseract.Output.DICT)
     except pytesseract.TesseractError:
-        return gray
+        return None
     turns = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
     code = turns.get(int(osd.get("rotate", 0)))
-    return cv2.rotate(gray, code) if code is not None else gray
+    return cv2.rotate(gray, code) if code is not None else None
 
 
-def _deskew(binary: np.ndarray) -> np.ndarray:
-    """Straighten small tilts (scanner skew) measured from the ink pixels."""
-    ink = np.column_stack(np.where(binary < 128))
-    if len(ink) < 100:
-        return binary
-    angle = cv2.minAreaRect(ink[:, ::-1].astype(np.float32))[-1]
-    if angle > 45:
-        angle -= 90
-    if abs(angle) < 0.3 or abs(angle) > 15:
-        return binary
-    h, w = binary.shape
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
-    return cv2.warpAffine(binary, m, (w, h), flags=cv2.INTER_CUBIC, borderValue=255)
-
-
-def preprocess(img: Image.Image) -> np.ndarray:
-    gray = _rotate_upright(_to_gray(img))
-    gray = cv2.medianBlur(gray, 3)  # remove speckle noise
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    return _deskew(binary)
+def _read(gray: np.ndarray) -> tuple[str, float]:
+    data = pytesseract.image_to_data(gray, config=CONFIG, output_type=pytesseract.Output.DICT)
+    confs = [float(c) for c, w in zip(data["conf"], data["text"]) if w.strip() and float(c) >= 0]
+    text = pytesseract.image_to_string(gray, config=CONFIG).strip()
+    return text, round(sum(confs) / len(confs), 1) if confs else 0.0
 
 
 def ocr_image(img: Image.Image) -> tuple[str, float]:
-    clean = preprocess(img)
-    data = pytesseract.image_to_data(clean, config="--oem 1 --psm 3", output_type=pytesseract.Output.DICT)
-    confs = [float(c) for c, w in zip(data["conf"], data["text"]) if w.strip() and float(c) >= 0]
-    text = pytesseract.image_to_string(clean, config="--oem 1 --psm 3").strip()
-    return text, round(sum(confs) / len(confs), 1) if confs else 0.0
+    gray = cv2.medianBlur(_to_gray(img), 3)  # remove speckle noise, keep anti-aliasing
+    text, conf = _read(gray)
+    if conf < RETRY_BELOW_CONFIDENCE or len(text) < MIN_TEXT_CHARS:
+        rotated = _rotate_upright(gray)
+        if rotated is not None:
+            t2, c2 = _read(rotated)
+            if c2 > conf:
+                return t2, c2
+    return text, conf

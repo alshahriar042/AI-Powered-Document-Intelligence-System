@@ -1,0 +1,16 @@
+﻿  PASS  pages redirect to login without session 
+  PASS  proxy rejects without session 
+  PASS  wrong password rejected 
+  PASS  login sets httpOnly SameSite=Strict cookie 
+  PASS  token not in response body 
+  PASS  dashboard page loads 
+  PASS  upload through proxy (multipart stream) {"results":[{"file":"web.pdf","status":"accepted","documentId":"173ccbd0-d73b-451c-91bc-f527454143c0"}]}
+  PASS  processed needs_review
+  PASS  total mismatch detected (500 + 50 != 560) 
+  PASS  page preview image 
+  PASS  missing page -> 404 
+  PASS  invoice page loads 
+  PASS  correction via proxy fixes status ['missing_in_other_source']
+  PASS  logout clears session 
+
+RESULT: PASS

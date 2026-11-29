@@ -68,7 +68,10 @@ export class AuthService implements OnModuleInit {
 
   /** First start: create the admin from ADMIN_EMAIL / ADMIN_PASSWORD (no default password in code). */
   async onModuleInit() {
-    if (!auth.jwtSecret) throw new Error('JWT_SECRET is not set');
+    // a guessable secret lets anyone forge tokens: refuse to start
+    if (auth.jwtSecret.length < 32 || auth.jwtSecret.startsWith('change-me')) {
+      throw new Error('JWT_SECRET must be a random string of at least 32 characters');
+    }
     if ((await this.prisma.user.count()) > 0) return;
     if (!auth.adminEmail || !auth.adminPassword) {
       this.log.warn('No users and ADMIN_EMAIL/ADMIN_PASSWORD not set: nobody can log in');

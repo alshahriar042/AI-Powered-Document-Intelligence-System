@@ -130,9 +130,13 @@ kw2 = http.get(f"{API}/search", params={"q": "chair", "mode": "keyword"}).json()
 check("keyword in page text", any(r["invoiceNumber"] == A[0] for r in kw2))
 flt = http.get(f"{API}/search", params={"q": tag, "minTotal": 15000}).json()["results"]
 check("amount filter", flt and all(float(r["total"]) >= 15000 for r in flt), str([r["invoiceNumber"] for r in flt]))
-sem = http.get(f"{API}/search", params={"q": "stationery and printing supplies", "mode": "semantic", "limit": 5}).json()["results"]
-check("semantic finds the paper invoice", any(r["invoiceNumber"] == B[0] for r in sem[:3]),
+# scoped by date: the evaluation dataset also holds many stationery invoices that are legitimately closer matches
+sem = http.get(f"{API}/search", params={"q": "stationery and printing supplies", "mode": "semantic", "limit": 50,
+                                        "dateFrom": "2026-11-02", "dateTo": "2026-11-02"}).json()["results"]
+check("semantic + filter finds the paper invoice", any(r["invoiceNumber"] == B[0] for r in sem),
       str([(r["invoiceNumber"], r["score"]) for r in sem[:3]]))
+check("semantic ranks paper invoice above chair invoice",
+      next(i for i, r in enumerate(sem) if r["invoiceNumber"] == B[0]) < next((i for i, r in enumerate(sem) if r["invoiceNumber"] == A[0]), 999))
 
 print("ops")
 st = http.get(f"{API}/stats").json()

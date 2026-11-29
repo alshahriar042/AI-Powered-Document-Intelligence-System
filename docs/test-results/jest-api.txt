@@ -1,0 +1,55 @@
+﻿node.exe : PASS src/documents/file-type.spec.ts (24.756 s)
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS src/docume...c.ts (24.756 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  detectType
+    √ detects by magic bytes, not extension (482 ms)
+    √ accepts spreadsheets only with matching container and extension (5 ms)
+    √ accepts csv only when it is text (2 ms)
+    √ rejects unknown files (2 ms)
+
+PASS src/validation/rules.spec.ts (24.768 s)
+  checkInvoice
+    √ passes a consistent invoice (406 ms)
+    √ flags missing required fields as errors (2 ms)
+    √ flags subtotal + tax != total (3 ms)
+    √ allows cent-level rounding (2 ms)
+    √ flags line items that do not add up to the subtotal (2 ms)
+    √ uses total - tax when subtotal is missing (1 ms)
+    √ warns on wrong line math and incomplete lines (1 ms)
+    √ flags negative amounts, unusual tax, future and old dates, missing currency (5 ms)
+  keys
+    √ folds OCR look-alikes and punctuation in invoice numbers (2 ms)
+    √ normalises supplier names (1 ms)
+  compareInvoices
+    √ matches the same invoice (1 ms)
+    √ reports every differing field, incl. an OCR-misread number (1 ms)
+    √ ignores fields missing on one side (1 ms)
+
+PASS src/extraction/extraction.spec.ts (39.17 s)
+  grounding (no invented values)
+    √ keeps values that are in the document (32 ms)
+    √ nulls a value the model invented (1 ms)
+    √ nulls a value whose evidence does not contain it (1 ms)
+    √ rejects a date that is not written in the evidence (1 ms)
+    √ drops line-item numbers that are not in the document (1 ms)
+    √ keeps explicit nulls without flagging
+    √ parses numbers and dates in common formats (2 ms)
+  segmentPages
+    √ splits back-to-back invoices and keeps continuation pages together (1 ms)
+    √ does not take a "TAX INVOICE" heading as the invoice number
+    √ starts a new invoice on "Page 1 of N" (1 ms)
+  mapSheetRows
+    √ maps clean headers without the LLM (1 ms)
+    √ skips sheets that are not invoice tables
+  reviewReasons
+    √ flags low confidence key fields, ungrounded values and low OCR (1 ms)
+
+Test Suites: 3 passed, 3 total
+Tests:       30 passed, 30 total
+Snapshots:   0 total
+Time:        42.64 s
+Ran all test suites.

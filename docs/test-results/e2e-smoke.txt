@@ -1,0 +1,9 @@
+﻿upload: {'digital.pdf': 'accepted', 'big.pdf': 'accepted', 'ledger.xlsx': 'accepted', 'scan.png': 'accepted', 'ledger.csv': 'accepted', 'corrupted.pdf': 'accepted', 'fake.pdf': 'rejected'} | re-upload: duplicate
+digital.pdf    needs_review pages=1  | validate: 1 invoice(s): 1 error(s), 1 need review; cross-check 0 matched, 0 mismatched, 1 missing (120 ms) | index: 1 invoice(s) indexed (5503 ms)
+big.pdf        needs_review pages=61  | upload: None (None ms) | extract: 61 page(s), 1 OCR'd, 1 low confidence (1959 ms)
+ledger.xlsx    needs_review pages=2  | validate: 2 invoice(s): 4 error(s), 2 need review; cross-check 2 matched, 0 mismatched, 0 missing (167 ms) | index: 2 invoice(s) indexed (1598 ms)
+scan.png       needs_review pages=1  | validate: 1 invoice(s): 2 error(s), 1 need review; cross-check 0 matched, 0 mismatched, 1 missing (91 ms) | index: 1 invoice(s) indexed (429 ms)
+ledger.csv     needs_review pages=1  | validate: 1 invoice(s): 2 error(s), 1 need review; cross-check 1 matched, 0 mismatched, 0 missing (100 ms) | index: 1 invoice(s) indexed (1833 ms)
+corrupted.pdf  failed       pages=None corrupted | upload: None (None ms) | extract: PDF cannot be opened: Failed to open file '/data/uploads/4187e940-f230-4bed-b1d6-ede5d36682ac'. (22 ms)
+scan OCR: confidence=92 found_number=True
+RESULT: PASS

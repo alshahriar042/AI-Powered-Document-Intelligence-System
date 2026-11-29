@@ -1,0 +1,14 @@
+﻿
+batch.pdf: completed (20.1s) 2 invoice(s), 0 flagged, tokens in/out 1129/1231
+  INV-2764B-01 pages 1-1 total=13282.5 status=completed OK ['missing_in_other_source:None']
+  INV-2764B-02 pages 2-2 total=17640 status=completed OK ['missing_in_other_source:None']
+
+scan.png: completed (14.1s) 1 invoice(s), 0 flagged, tokens in/out 539/560
+  INV-2764B-03 pages 1-1 total=1200 status=completed OK 
+
+ledger.xlsx: completed (2.0s) 3 invoice(s), 0 flagged, tokens in/out 0/0
+  INV-2764B-01 pages None-None total=13282.5 status=completed OK 
+  INV-2764B-02 pages None-None total=17640 status=completed OK 
+  INV-2764B-03 pages None-None total=1200 status=completed OK 
+
+RESULT: PASS

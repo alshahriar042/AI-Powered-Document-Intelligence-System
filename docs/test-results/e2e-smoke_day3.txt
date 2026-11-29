@@ -1,0 +1,34 @@
+﻿auth
+  PASS  no token -> 401 
+  PASS  wrong password -> 401 
+  PASS  swagger docs served 
+  PASS  bad correction body -> 400 
+validation
+  PASS  invoice A clean set()
+  PASS  invoice B total mismatch {'cross_verification_mismatch', 'total_mismatch'}
+  PASS  invoice B needs review 
+duplicates
+  PASS  re-sent copy flagged duplicate {'duplicate_invoice'}
+  PASS  original not flagged 
+cross-verification
+  PASS  A matches ledger [('INV-EB1DD-01', 'matched', False), ('INV-EB1DD-01', 'matched', True), ('INV-EB1DD-02', 'mismatched', True), ('INV-EB1DD-99', 'missing_in_other_source', False)]
+  PASS  B mismatches ledger on total 
+  PASS  ledger-only row reported missing 
+review queue + correction
+  PASS  B in review queue 
+  PASS  after correction B completed set()
+  PASS  correction audited [('total', '17460', '17640.00')]
+  PASS  cross-check now matched 
+  PASS  document B status refreshed 
+  PASS  reviewer can accept a flagged issue 
+search
+  PASS  keyword by supplier 
+  PASS  keyword in page text 
+  PASS  amount filter ['INV-EB1DD-02', 'INV-EB1DD-02']
+  PASS  semantic + filter finds the paper invoice [('INV-EB1DD-02', '0.606'), ('INV-2764B-02', '0.6051'), ('INV-C1511-02', '0.6025')]
+  PASS  semantic ranks paper invoice above chair invoice 
+ops
+  PASS  stats {'documents': {'failed': 2, 'needs_review': 16, 'completed': 40}, 'invoices': {'completed': 132, 'needs_review': 18}, 'successRate': 0.9655172413793104, 'failureRate': 0.034482758620689655, 'avgProcessingMs': 13929, 'avgProcessingMsPerPage': 10279}
+  PASS  retry-failed 
+
+RESULT: PASS (25/25)
