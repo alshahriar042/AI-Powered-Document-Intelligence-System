@@ -4,12 +4,11 @@ import { Job, UnrecoverableError } from 'bullmq';
 import { config, DOCUMENT_QUEUE } from '../config';
 import { ExtractionService } from '../extraction/extraction.service';
 import { PrismaService } from '../prisma.service';
+import { SearchService } from '../search/search.service';
+import { ValidationService } from '../validation/validation.service';
 import { ExtractorClient, FileError } from './extractor.client';
 
-/**
- * Day 1 pipeline: intake -> inspect -> extract text/rows (page batches) -> stored.
- * Later stages (OCR, AI extraction, validation, indexing) plug in after `extract`.
- */
+/** Pipeline: extract (text/OCR/sheets) -> ai_extract -> validate (+duplicates, cross-checks) -> index -> status. */
 @Processor(DOCUMENT_QUEUE, { concurrency: 2 })
 export class DocumentProcessor extends WorkerHost {
   private log = new Logger(DocumentProcessor.name);
@@ -18,6 +17,8 @@ export class DocumentProcessor extends WorkerHost {
     private prisma: PrismaService,
     private extractor: ExtractorClient,
     private extraction: ExtractionService,
+    private validation: ValidationService,
+    private search: SearchService,
   ) {
     super();
   }
@@ -37,13 +38,17 @@ export class DocumentProcessor extends WorkerHost {
         if (doc.kind === 'pdf' || doc.kind === 'image') return this.extractPages(id, doc.storageName, doc.kind, job);
         return this.extractSheets(id, doc.storageName, doc.kind);
       });
-      let needsReview = false;
       await this.stage(id, 'ai_extract', attempt, async () => {
         const s = await this.extraction.extractDocument(id, doc.kind);
-        needsReview = s.needsReview > 0 || s.invoices === 0;
-        return `${s.invoices} invoice(s), ${s.needsReview} need review, tokens in/out ${s.inputTokens}/${s.outputTokens}`;
+        return `${s.invoices} invoice(s), ${s.needsReview} flagged, tokens in/out ${s.inputTokens}/${s.outputTokens}`;
       });
-      await this.prisma.document.update({ where: { id }, data: { status: needsReview ? 'needs_review' : 'completed' } });
+      await this.stage(id, 'validate', attempt, () => this.validation.validateDocument(id));
+      try {
+        await this.stage(id, 'index', attempt, () => this.search.indexDocument(id));
+      } catch {
+        // semantic search for this document is missing, but its data is valid: do not fail the document
+      }
+      await this.validation.refreshDocumentStatus(id);
     } catch (e) {
       const err = e as Error;
       const fileError = e instanceof FileError;

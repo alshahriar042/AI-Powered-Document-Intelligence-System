@@ -9,7 +9,10 @@ import fitz
 import openpyxl
 import requests
 
+from common import session
+
 API = "http://localhost:3001/api"
+http = session()
 tag = uuid.uuid4().hex[:6]  # unique content so reruns are not duplicates
 
 
@@ -49,8 +52,8 @@ files = {
     "corrupted.pdf": b"%PDF-1.7 this is not really a pdf " + tag.encode(),
     "fake.pdf": b"MZ not a pdf at all",
 }
-r = requests.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]
-dup = requests.post(f"{API}/documents", files=[("files", ("again.pdf", files["digital.pdf"]))]).json()["results"][0]
+r = http.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]
+dup = http.post(f"{API}/documents", files=[("files", ("again.pdf", files["digital.pdf"]))]).json()["results"][0]
 
 ids = {x["file"]: x.get("documentId") for x in r}
 print("upload:", {x["file"]: x["status"] for x in r}, "| re-upload:", dup["status"])
@@ -61,7 +64,7 @@ ok = dup["status"] == "duplicate" and next(x for x in r if x["file"] == "fake.pd
 deadline = time.time() + 900  # big.pdf = 60 LLM calls, throttled to GEMINI_RPM
 for name, want in expect.items():
     while True:
-        d = requests.get(f"{API}/documents/{ids[name]}").json()
+        d = http.get(f"{API}/documents/{ids[name]}").json()
         if d["status"] in ("completed", "needs_review", "failed") or time.time() > deadline:
             break
         time.sleep(1)
@@ -71,9 +74,9 @@ for name, want in expect.items():
     # these test files are not full invoices, so AI extraction may send them to review: both mean "processed"
     ok &= d["status"] == want or (want == "completed" and d["status"] == "needs_review")
 
-sheets = requests.get(f"{API}/documents/{ids['ledger.xlsx']}/pages").json()
+sheets = http.get(f"{API}/documents/{ids['ledger.xlsx']}/pages").json()
 ok &= [s["sheetName"] for s in sheets] == ["Feb", "Jan"]
-scan = requests.get(f"{API}/documents/{ids['scan.png']}/pages").json()[0]
+scan = http.get(f"{API}/documents/{ids['scan.png']}/pages").json()[0]
 print(f"scan OCR: confidence={scan['ocrConfidence']} found_number={f'SCAN-{tag}' in scan['text']}")
 ok &= f"SCAN-{tag}" in scan["text"]
 print("RESULT:", "PASS" if ok else "FAIL")

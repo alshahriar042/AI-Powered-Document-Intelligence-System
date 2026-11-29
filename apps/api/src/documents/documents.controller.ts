@@ -2,6 +2,8 @@ import {
   BadRequestException, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import { diskStorage } from 'multer';
 import { config } from '../config';
@@ -9,11 +11,15 @@ import { DocumentsService } from './documents.service';
 
 const MAX_FILES = 50;
 
+@ApiTags('documents')
+@ApiBearerAuth()
 @Controller('documents')
 export class DocumentsController {
   constructor(private docs: DocumentsService) {}
 
   @Post()
+  @ApiConsumes('multipart/form-data')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseInterceptors(
     FilesInterceptor('files', MAX_FILES, {
       // random name with no extension: the original name never touches the filesystem

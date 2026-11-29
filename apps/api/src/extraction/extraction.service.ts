@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
+import { numberKey } from '../validation/keys';
 import { GeminiClient } from './gemini.client';
 import { Flag, ground, parseAmount } from './grounding';
 import { SYSTEM_PROMPT, userPrompt } from './prompt';
@@ -105,6 +106,7 @@ export class ExtractionService {
         pageTo: where.pageTo,
         sheetName: where.sheetName ?? null,
         invoiceNumber: ex.invoice_number.value,
+        numberKey: numberKey(ex.invoice_number.value),
         invoiceDate: date,
         supplier: ex.supplier_name.value,
         customer: ex.customer_name.value,

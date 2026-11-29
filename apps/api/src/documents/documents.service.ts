@@ -82,6 +82,10 @@ export class DocumentsService {
     return this.prisma.documentPage.findMany({ where: { documentId: id }, orderBy: [{ sheetName: 'asc' }, { pageNo: 'asc' }] });
   }
 
+  retryFailed() {
+    return retryFailedDocuments(this, this.prisma);
+  }
+
   async invoices(id: string) {
     await this.get(id);
     return this.prisma.invoice.findMany({
@@ -103,6 +107,15 @@ export class DocumentsService {
     await this.queue.add('process', { documentId: id }, { ...JOB_OPTS, jobId: id });
     return { id, status: 'queued' };
   }
+}
+
+/** (method of DocumentsService, kept below for readability) */
+export async function retryFailedDocuments(svc: DocumentsService, prisma: PrismaService) {
+  // a corrupted/encrypted file fails the same way every time, so only processing errors are re-queued
+  const failed = await prisma.document.findMany({ where: { status: 'failed' }, select: { id: true, errorCode: true } });
+  const retry = failed.filter((d) => d.errorCode === 'processing_error');
+  for (const d of retry) await svc.reprocess(d.id);
+  return { requeued: retry.length, skippedFileErrors: failed.length - retry.length };
 }
 
 async function readHead(path: string): Promise<Buffer> {

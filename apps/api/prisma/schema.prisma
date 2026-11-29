@@ -96,6 +96,7 @@ model Invoice {
   pageTo        Int?           @map("page_to")
   sheetName     String?        @map("sheet_name")
   invoiceNumber String?        @map("invoice_number")
+  numberKey     String?        @map("number_key") // folded invoice number used for duplicate / cross-check matching
   invoiceDate   DateTime?      @map("invoice_date") @db.Date
   supplier      String?
   customer      String?
@@ -114,6 +115,7 @@ model Invoice {
   corrections Correction[]
 
   @@index([supplier, invoiceNumber])
+  @@index([numberKey])
   @@index([status])
   @@map("invoices")
 }
@@ -167,6 +169,8 @@ model CrossVerification {
   mismatches Json?
   createdAt  DateTime @default(now()) @map("created_at")
 
+  @@index([invoiceAId])
+  @@index([invoiceBId])
   @@map("cross_verifications")
 }
 

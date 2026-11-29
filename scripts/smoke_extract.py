@@ -1,4 +1,4 @@
-"""End-to-end AI extraction check with the real LLM: known invoices in, compare extracted fields.
+﻿"""End-to-end AI extraction check with the real LLM: known invoices in, compare extracted fields.
 Usage: python scripts/smoke_extract.py"""
 import io
 import sys
@@ -8,9 +8,12 @@ import uuid
 import fitz
 import openpyxl
 import requests
+
+from common import session
 from PIL import Image, ImageDraw, ImageFont
 
 API = "http://localhost:3001/api"
+http = session()
 tag = uuid.uuid4().hex[:5].upper()
 
 INVOICES = [
@@ -69,7 +72,7 @@ def ledger_xlsx():
 
 
 files = {"batch.pdf": multi_invoice_pdf(), "scan.png": scanned_png(INVOICES[2]), "ledger.xlsx": ledger_xlsx()}
-res = requests.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]
+res = http.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]
 ids = {r["file"]: r["documentId"] for r in res}
 
 ok = True
@@ -77,13 +80,13 @@ expected = {inv["no"]: inv for inv in INVOICES}
 for name, doc_id in ids.items():
     t0 = time.time()
     while True:
-        d = requests.get(f"{API}/documents/{doc_id}").json()
+        d = http.get(f"{API}/documents/{doc_id}").json()
         if d["status"] in ("completed", "needs_review", "failed") or time.time() - t0 > 180:
             break
         time.sleep(2)
     msg = [e["message"] for e in d["events"] if e["stage"] == "ai_extract" and e["status"] != "started"]
     print(f"\n{name}: {d['status']} ({time.time() - t0:.1f}s) {msg[-1] if msg else d.get('errorMessage')}")
-    found = requests.get(f"{API}/documents/{doc_id}/invoices").json()
+    found = http.get(f"{API}/documents/{doc_id}/invoices").json()
     want_count = {"batch.pdf": 2, "scan.png": 1, "ledger.xlsx": 3}[name]
     if d["status"] == "failed" or len(found) != want_count:
         print(f"  expected {want_count} invoice(s), got {len(found)}")
