@@ -47,6 +47,20 @@ docker compose up -d --build
 | `MAX_UPLOAD_MB` | 50 | per file |
 | `PDF_BATCH_PAGES` | 25 | pages per extraction request for long PDFs |
 
+### Production (shared server behind nginx)
+
+Live demo: https://ai.alshahriar.dev (Cloudflare → nginx with Let's Encrypt → web on `127.0.0.1:3130`).
+
+```bash
+git clone https://github.com/alshahriar042/AI-Powered-Document-Intelligence-System.git /srv/docintel && cd /srv/docintel
+cp .env.example .env && chmod 600 .env   # set real secrets, PUBLIC_URL, WEB_PORT, POSTGRES_PASSWORD
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+`docker-compose.prod.yml` publishes only the web port on localhost (nothing else leaves the Docker network),
+caps memory per container (~1.4 GB total) and runs one document at a time per worker. Update with
+`git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`.
+
 ## Using it
 
 1. **Upload** — drag in many files; each gets its own progress bar and result (accepted / duplicate file / rejected).
