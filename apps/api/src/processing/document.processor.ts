@@ -9,7 +9,7 @@ import { ValidationService } from '../validation/validation.service';
 import { ExtractorClient, FileError } from './extractor.client';
 
 /** Pipeline: extract (text/OCR/sheets) -> ai_extract -> validate (+duplicates, cross-checks) -> index -> status. */
-@Processor(DOCUMENT_QUEUE, { concurrency: 2 })
+@Processor(DOCUMENT_QUEUE, { concurrency: Number(process.env.WORKER_CONCURRENCY ?? 2) })
 export class DocumentProcessor extends WorkerHost {
   private log = new Logger(DocumentProcessor.name);
 

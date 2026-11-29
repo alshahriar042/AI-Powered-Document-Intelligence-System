@@ -1,0 +1,40 @@
+# Production overrides for a shared server:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# - nothing is published except the web app on 127.0.0.1 (nginx terminates TLS in front of it)
+# - every container has a memory cap so a burst of OCR cannot starve other services on the host
+services:
+  postgres:
+    ports: !reset []
+    mem_limit: 192m
+    restart: unless-stopped
+
+  redis:
+    ports: !reset []
+    mem_limit: 96m
+    restart: unless-stopped
+
+  extractor:
+    mem_limit: 384m
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    mem_limit: 256m
+    restart: unless-stopped
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      WEB_ORIGIN: ${PUBLIC_URL}
+
+  worker:
+    mem_limit: 256m
+    restart: unless-stopped
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      WORKER_CONCURRENCY: "1"
+
+  web:
+    ports: !override ["127.0.0.1:${WEB_PORT:-3130}:3000"]
+    mem_limit: 192m
+    restart: unless-stopped
+    environment:
+      COOKIE_SECURE: "true"
