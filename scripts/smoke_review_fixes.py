@@ -42,7 +42,8 @@ files = {
     f"blank_scan_{tag}.pdf": blank_scan(),
     f"unmapped_{tag}.csv": f"Ref;Amt\nX-{tag};100\n".encode(),
     f"multipage_named_{tag}.pdf": pdf([[f"Page {i} of a long report about logistics"] for i in range(1, 6)]),
-    f"receipt_like_{tag}.pdf": pdf([["Daily Fresh Grocery", "CASH RECEIPT", "Date: 24/11/2026", "Eggs (12)  x1  150.00",
+    # unique shop name per run: an identical number-less receipt would (correctly) be flagged as a duplicate
+    f"receipt_like_{tag}.pdf": pdf([[f"Daily Fresh Grocery {tag}", "CASH RECEIPT", "Date: 24/11/2026", "Eggs (12)  x1  150.00",
                                      "Subtotal: 150.00", "VAT 5%: 7.50", "TOTAL PAID: Tk 157.50"]]),
     f"fail_{tag}.pdf": b"%PDF-1.7 broken " + tag.encode(),
 }
