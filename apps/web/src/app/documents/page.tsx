@@ -44,13 +44,14 @@ function Documents() {
           <div className="overflow-x-auto">
             <table>
               <thead>
-                <tr><th>File</th><th>Type</th><th>Pages</th><th>Status</th><th>Error</th><th>Uploaded</th><th /></tr>
+                <tr><th>File</th><th>Format</th><th>Contains</th><th>Pages</th><th>Status</th><th>Error</th><th>Uploaded</th><th /></tr>
               </thead>
               <tbody>
                 {data.map((d) => (
                   <tr key={d.id}>
                     <td><Link className="text-blue-700 hover:underline" href={`/documents/${d.id}`}>{d.originalName}</Link></td>
                     <td>{d.kind}</td>
+                    <td>{d.detectedType ? <Badge value={d.detectedType} /> : '—'}</td>
                     <td className="tabular-nums">{d.pageCount ?? '—'}</td>
                     <td><Badge value={d.status} /></td>
                     <td className="max-w-xs truncate text-xs text-red-700" title={d.errorMessage ?? ''}>{d.errorCode ?? ''}</td>

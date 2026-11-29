@@ -40,7 +40,7 @@ export function mapSheetRows(sheet: string, columns: string[], rows: Record<stri
   rows.forEach((r, i) => {
     const rowNo = i + 2; // header is row 1
     if (!(map.invoice_number && r[map.invoice_number]?.trim()) && !(map.total && r[map.total]?.trim())) return;
-    const ex = { line_items: [] } as unknown as Extraction;
+    const ex = { document_type: 'invoice', line_items: [] } as unknown as Extraction; // ledger rows are invoices
     for (const f of FIELD_NAMES) {
       const col = map[f];
       let value = col ? (r[col] ?? '').trim() || null : null;

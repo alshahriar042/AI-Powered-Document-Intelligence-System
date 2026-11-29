@@ -8,6 +8,19 @@ import { SearchService } from '../search/search.service';
 import { ValidationService } from '../validation/validation.service';
 import { ExtractorClient, FileError } from './extractor.client';
 
+const SHEET_TEXT_MAX = 200_000;
+
+/** Rows as plain text ("Column: value | ...") so spreadsheets are searchable like any other document. */
+export function sheetText(s: { columns: string[]; rows: Record<string, string>[] }): string {
+  let out = '';
+  for (const row of s.rows) {
+    const line = s.columns.map((c) => (row[c] ? `${c}: ${row[c]}` : '')).filter(Boolean).join(' | ');
+    if (out.length + line.length > SHEET_TEXT_MAX) break;
+    out += line + '\n';
+  }
+  return out;
+}
+
 /** Pipeline: extract (text/OCR/sheets) -> ai_extract -> validate (+duplicates, cross-checks) -> index -> status. */
 @Processor(DOCUMENT_QUEUE, { concurrency: Number(process.env.WORKER_CONCURRENCY ?? 2) })
 export class DocumentProcessor extends WorkerHost {
@@ -40,7 +53,8 @@ export class DocumentProcessor extends WorkerHost {
       });
       await this.stage(id, 'ai_extract', attempt, async () => {
         const s = await this.extraction.extractDocument(id, doc.kind);
-        return `${s.invoices} invoice(s), ${s.needsReview} flagged, tokens in/out ${s.inputTokens}/${s.outputTokens}`;
+        const kinds = s.types.size ? [...s.types].join('+') : 'no invoice or receipt';
+        return `${s.invoices} record(s) (${kinds}), ${s.skipped} non-invoice section(s), ${s.needsReview} flagged, tokens in/out ${s.inputTokens}/${s.outputTokens}`;
       });
       await this.stage(id, 'validate', attempt, () => this.validation.validateDocument(id));
       try {
@@ -94,7 +108,7 @@ export class DocumentProcessor extends WorkerHost {
   private async extractSheets(id: string, file: string, kind: string) {
     const { sheets } = await this.extractor.sheets(file, kind);
     await this.prisma.documentPage.createMany({
-      data: sheets.map((s) => ({ documentId: id, sheetName: s.sheet, rows: s.rows, method: 'sheet' })),
+      data: sheets.map((s) => ({ documentId: id, sheetName: s.sheet, rows: s.rows, text: sheetText(s), method: 'sheet' })),
     });
     await this.prisma.document.update({ where: { id }, data: { pageCount: sheets.length } });
     return `${sheets.length} sheet(s), ${sheets.reduce((n, s) => n + s.row_count, 0)} row(s)`;

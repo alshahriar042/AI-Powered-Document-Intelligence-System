@@ -36,6 +36,10 @@ export class CorrectionDto {
 export class SearchQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) q?: string;
   @ApiPropertyOptional({ enum: ['keyword', 'semantic'] }) @IsOptional() @IsIn(['keyword', 'semantic']) mode?: 'keyword' | 'semantic';
+  @ApiPropertyOptional({ enum: ['records', 'documents'], description: 'records = invoices/receipts; documents = any processed document, per page' })
+  @IsOptional() @IsIn(['records', 'documents']) scope?: 'records' | 'documents';
+  @ApiPropertyOptional({ enum: ['invoice', 'receipt', 'mixed', 'other'] }) @IsOptional() @IsIn(['invoice', 'receipt', 'mixed', 'other']) type?: string;
+  @ApiPropertyOptional({ enum: ['pdf', 'image', 'xlsx', 'xls', 'csv'] }) @IsOptional() @IsIn(['pdf', 'image', 'xlsx', 'xls', 'csv']) kind?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) supplier?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['completed', 'needs_review']) status?: string;
   @ApiPropertyOptional() @IsOptional() @IsISO8601() dateFrom?: string;

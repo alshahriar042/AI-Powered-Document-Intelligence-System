@@ -113,6 +113,10 @@ def main():
     issue_hit, issue_n = defaultdict(int), defaultdict(int)
     false_review, clean_n = [], 0
     errors = []
+    type_ok = type_n = 0
+    type_errors = []
+    non_invoice_ok = non_invoice_n = 0
+    doc_ids = {}
 
     for name, lab in labels.items():
         r = results.get(name, {})
@@ -133,6 +137,18 @@ def main():
             missed += [(name, t["invoice_number"]) for t in lab["invoices"]]
             continue
         doc = http.get(f"{API}/documents/{r['documentId']}").json()
+        doc_ids[name] = r["documentId"]
+        type_n += 1
+        type_ok += doc.get("detectedType") == lab["doc_type"]
+        if doc.get("detectedType") != lab["doc_type"]:
+            type_errors.append(f"{name}: expected {lab['doc_type']}, got {doc.get('detectedType')}")
+        if lab["doc_type"] == "other":
+            non_invoice_n += 1
+            n_records = len(http.get(f"{API}/documents/{r['documentId']}/invoices").json())
+            ok_other = n_records == 0 and doc["status"] == "completed"
+            non_invoice_ok += ok_other
+            if not ok_other:
+                errors.append(f"{name}: non-invoice produced {n_records} record(s), status {doc['status']}")
         if doc["status"] in ("completed", "needs_review"):
             docs_ok += 1
             ms = doc_ms(doc)
@@ -178,6 +194,25 @@ def main():
                 if blocking:
                     false_review.append((name, t["invoice_number"], blocking))
 
+    # document search: every non-invoice document must be findable by an exact phrase and by meaning
+    search_checks = {
+        "letter_office_relocation.pdf": ("KINGFISHER-RELOCATION", "notice that the head office is moving to a new address"),
+        "meeting_minutes.png": ("OSPREY-MINUTES", "minutes of a planning meeting about budget and ERP"),
+        "staff_directory.pdf": ("HERON-DIRECTORY", "list of employees with department and phone extension"),
+    }
+    search_hits = {"keyword": 0, "semantic_top3": 0, "n": 0}
+    for name, (marker, question) in search_checks.items():
+        if name not in doc_ids:
+            continue
+        search_hits["n"] += 1
+        kw = http.get(f"{API}/search", params={"scope": "documents", "q": marker, "limit": 5}).json()["results"]
+        search_hits["keyword"] += any(h["documentId"] == doc_ids[name] for h in kw)
+        sem = http.get(f"{API}/search", params={"scope": "documents", "mode": "semantic", "q": question, "limit": 3}).json()["results"]
+        hit = any(h["documentId"] == doc_ids[name] for h in sem)
+        search_hits["semantic_top3"] += hit
+        if not hit:
+            errors.append(f"semantic document search missed {name}: top3 {[h['documentName'] for h in sem]}")
+
     n_total = sum(field_n.values())
     ok_total = sum(field_ok.values())
     all_times = [t for v in times.values() for t in v]
@@ -197,6 +232,11 @@ def main():
         },
         "invoices_missed": missed,
         "extra_invoices": extra_total,
+        "document_type_accuracy": f"{type_ok}/{type_n}",
+        "document_type_errors": type_errors,
+        "non_invoice_documents_without_records": f"{non_invoice_ok}/{non_invoice_n}",
+        "document_search": {"keyword": f"{search_hits['keyword']}/{search_hits['n']}",
+                            "semantic_top3": f"{search_hits['semantic_top3']}/{search_hits['n']}"},
         "document_success_rate": docs_ok / docs_valid,
         "document_failure_rate": 1 - docs_ok / docs_valid,
         "bad_files_failed_cleanly": f"{docs_expected_fail_ok}/{docs_bad}",

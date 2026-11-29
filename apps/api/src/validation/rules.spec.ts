@@ -27,6 +27,12 @@ describe('checkInvoice', () => {
     ]);
   });
 
+  it('does not require a number on receipts, but still requires date, supplier and total', () => {
+    expect(rules(base({ documentType: 'receipt', invoiceNumber: null }))).toEqual([]);
+    expect(rules(base({ documentType: 'receipt', invoiceNumber: null, supplier: null }))).toEqual(['required_field:error']);
+    expect(rules(base({ invoiceNumber: null }))).toEqual(['required_field:error']);
+  });
+
   it('flags subtotal + tax != total', () => expect(rules(base({ total: 1500 }))).toContain('total_mismatch:error'));
 
   it('allows cent-level rounding', () => expect(rules(base({ total: 1437.51 }))).toEqual([]));

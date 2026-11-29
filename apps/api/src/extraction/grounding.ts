@@ -78,7 +78,7 @@ function checkLine(item: LineItem, i: number, source: string, flags: Flag[]): Li
 
 export function ground(ex: Extraction, source: string): { result: Extraction; flags: Flag[] } {
   const flags: Flag[] = [];
-  const result = { line_items: [] } as unknown as Extraction;
+  const result = { document_type: ex.document_type, line_items: [] } as unknown as Extraction;
   for (const f of FIELD_NAMES) result[f] = checkField(f, ex[f], source, flags);
   result.line_items = ex.line_items.map((l, i) => checkLine(l, i, source, flags)).filter((l): l is LineItem => l !== null);
   return { result, flags };

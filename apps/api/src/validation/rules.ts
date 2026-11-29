@@ -11,6 +11,7 @@ export interface RuleIssue {
 }
 
 export interface InvoiceData {
+  documentType?: string; // invoice (default) | receipt
   invoiceNumber: string | null;
   invoiceDate: Date | null;
   supplier: string | null;
@@ -28,10 +29,11 @@ export function checkInvoice(inv: InvoiceData, today = new Date()): RuleIssue[] 
   const out: RuleIssue[] = [];
   const add = (rule: string, field: string | null, severity: Severity, message: string) => out.push({ rule, field, severity, message });
 
-  // required fields
+  // required fields (many shop receipts print no number, so it is optional for receipts)
   const required: [string, unknown][] = [
-    ['invoice_number', inv.invoiceNumber], ['invoice_date', inv.invoiceDate], ['supplier_name', inv.supplier], ['total', inv.total],
+    ['invoice_date', inv.invoiceDate], ['supplier_name', inv.supplier], ['total', inv.total],
   ];
+  if (inv.documentType !== 'receipt') required.unshift(['invoice_number', inv.invoiceNumber]);
   for (const [field, v] of required) if (v == null || v === '') add('required_field', field, 'error', `${field} is missing`);
   if (!inv.currency) add('missing_currency', 'currency', 'warning', 'currency is missing');
 

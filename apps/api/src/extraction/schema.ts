@@ -25,12 +25,16 @@ export const lineItemSchema = z.object({
 });
 export type LineItem = z.infer<typeof lineItemSchema>;
 
+export const DOCUMENT_TYPES = ['invoice', 'receipt', 'other'] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
 export const extractionSchema = z.object({
+  document_type: z.enum(DOCUMENT_TYPES),
   ...Object.fromEntries(FIELD_NAMES.map((f) => [f, fieldSchema])),
   line_items: z.array(lineItemSchema),
 }) as unknown as z.ZodType<Extraction>;
 
-export type Extraction = Record<FieldName, Field> & { line_items: LineItem[] };
+export type Extraction = Record<FieldName, Field> & { document_type: DocumentType; line_items: LineItem[] };
 
 /** JSON Schema sent to the model (structured output). */
 const jsonField = {
@@ -47,6 +51,7 @@ const jsonField = {
 export const extractionJsonSchema = {
   type: 'object',
   properties: {
+    document_type: { type: 'string', enum: [...DOCUMENT_TYPES] },
     ...Object.fromEntries(FIELD_NAMES.map((f) => [f, jsonField])),
     line_items: {
       type: 'array',
@@ -63,5 +68,5 @@ export const extractionJsonSchema = {
       },
     },
   },
-  required: [...FIELD_NAMES, 'line_items'],
+  required: ['document_type', ...FIELD_NAMES, 'line_items'],
 };

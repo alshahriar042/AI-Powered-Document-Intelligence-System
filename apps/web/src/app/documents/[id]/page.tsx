@@ -27,6 +27,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="break-all text-2xl font-semibold">{d.originalName}</h1>
         <Badge value={d.status} />
+        {d.detectedType && <Badge value={d.detectedType} />}
         <button className={`${btn} ml-auto`} onClick={reprocess} disabled={active}>Reprocess</button>
       </div>
       <p className="text-sm text-slate-500">
@@ -36,17 +37,24 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <Card title={`Invoices (${invoices.data?.length ?? 0})`}>
+          <Card title={`Invoices & receipts (${invoices.data?.length ?? 0})`}>
             {!invoices.data?.length ? (
-              <Empty>{active ? 'Processing…' : 'No invoices found in this document.'}</Empty>
+              <Empty>
+                {active
+                  ? 'Processing…'
+                  : d.detectedType === 'other'
+                    ? 'No invoice or receipt in this document. Its text is stored and can be found with Search → Documents.'
+                    : 'No invoices found in this document.'}
+              </Empty>
             ) : (
               <div className="overflow-x-auto">
                 <table>
-                  <thead><tr><th>Number</th><th>Source</th><th>Supplier</th><th>Date</th><th className="text-right">Total</th><th>Status</th><th>Open issues</th></tr></thead>
+                  <thead><tr><th>Number</th><th>Type</th><th>Source</th><th>Supplier</th><th>Date</th><th className="text-right">Total</th><th>Status</th><th>Open issues</th></tr></thead>
                   <tbody>
                     {invoices.data.map((i) => (
                       <tr key={i.id}>
                         <td><Link className="text-blue-700 hover:underline" href={`/invoices/${i.id}`}>{i.invoiceNumber ?? '(no number)'}</Link></td>
+                        <td><Badge value={i.documentType} /></td>
                         <td className="text-xs text-slate-500">{i.sheetName ? `sheet ${i.sheetName}` : `p. ${i.pageFrom}${i.pageTo !== i.pageFrom ? `–${i.pageTo}` : ''}`}</td>
                         <td>{i.supplier ?? '—'}</td>
                         <td className="whitespace-nowrap">{day(i.invoiceDate)}</td>

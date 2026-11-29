@@ -68,6 +68,41 @@ def make_invoice(rng: random.Random, n: int) -> tuple[Truth, list[str]]:
     return truth, lines
 
 
+SHOPS = ["Agora Superstore", "Shwapno Mart", "Daily Fresh Grocery", "Café Aroma", "City Pharmacy"]
+SHOP_ITEMS = [("Rice 5kg", 480), ("Cooking oil 1L", 190), ("Milk 1L", 95), ("Bread", 60), ("Coffee latte", 220),
+              ("Paracetamol strip", 25), ("Eggs (12)", 150), ("Sugar 1kg", 135)]
+
+
+def make_receipt(rng: random.Random, n: int, with_number: bool) -> tuple[Truth, list[str]]:
+    shop = rng.choice(SHOPS)
+    d = date(2026, rng.randint(1, 11), rng.randint(13, 28))
+    items = [(name, rng.randint(1, 4), price) for name, price in rng.sample(SHOP_ITEMS, rng.randint(2, 4))]
+    sub = sum(q * p for _, q, p in items)
+    tax = round(sub * 0.05, 2)
+    number = f"R{n:05d}" if with_number else None
+    lines = [shop, "CASH RECEIPT"] + ([f"Receipt No: {number}"] if number else []) + [f"Date: {fmt_date(d, rng.randint(0, 3))}"]
+    lines += [f"{name:<20} x{q}  {q * p:>10,.2f}" for name, q, p in items]
+    lines += [f"Subtotal: {sub:,.2f}", f"VAT 5%: {tax:,.2f}", f"TOTAL PAID: Tk {sub + tax:,.2f}", "Thank you for shopping!"]
+    t = Truth(number, d.isoformat(), shop, None, f"{sub:.2f}", f"{tax:.2f}", f"{sub + tax:.2f}", "BDT",
+              [{"description": name, "quantity": str(q), "unit_price": f"{p:.2f}", "amount": f"{q * p:.2f}"} for name, q, p in items])
+    return t, lines
+
+
+# Documents that are NOT invoices or receipts (all content fictional). The marker phrase is used to test search.
+NON_INVOICE = {
+    "letter_office_relocation.pdf": ["Meghna Office Supplies", "Dhaka, 18 November 2026", "", "Dear Partner,",
+        "We are pleased to inform you that our head office will relocate to Gulshan Avenue",
+        "from the first week of January. The warehouse in Tejgaon remains unchanged.",
+        "Please update our address in your records. Marker: KINGFISHER-RELOCATION.", "", "Sincerely,", "Operations Team"],
+    "meeting_minutes.png": ["Minutes of the quarterly planning meeting", "Date: 21 October 2026",
+        "Attendees: Finance, Procurement, IT", "1. Budget review for the new ERP rollout",
+        "2. Vendor onboarding checklist approved", "3. Next meeting in January", "Marker: OSPREY-MINUTES"],
+    "staff_directory.pdf": ["Staff directory (sample data)", "Name            Department     Extension",
+        "Arif Rahman     Finance        201", "Nusrat Jahan    HR             202", "Tanvir Ahmed    IT             203",
+        "Sadia Islam     Procurement    204", "Marker: HERON-DIRECTORY"],
+}
+
+
 # ---------- renderers ----------
 
 def digital_pdf(pages: list[list[str]]) -> bytes:
@@ -162,9 +197,10 @@ def build(out: Path, seed: int):
         n += 1
         return make_invoice(rng, n)
 
-    def save(name: str, data: bytes, kind: str, invoices: list[dict], expect_failure: str | None = None):
+    def save(name: str, data: bytes, kind: str, invoices: list[dict], expect_failure: str | None = None, doc_type: str = "invoice"):
         (files_dir / name).write_bytes(data)
-        labels[name] = {"kind": kind, "invoices": invoices, "expect_failure": expect_failure}
+        labels[name] = {"kind": kind, "doc_type": None if expect_failure else doc_type, "invoices": invoices,
+                        "expect_failure": expect_failure}
 
     ledger_rows: list[Truth] = []
     digital_lines: list[list[str]] = []
@@ -241,6 +277,21 @@ def build(out: Path, seed: int):
     csv_rows = [new()[0] for _ in range(5)]
     save("ledger_semicolon.csv", csv_ledger(csv_rows, ";"), "csv",
          [dict(ledger_truth(t, False, False), expected_issues=["missing_in_other_source"]) for t in csv_rows])
+
+    # receipts: two digital, two phone photos; half have no receipt number (valid for receipts)
+    for i in range(4):
+        n += 1
+        t, lines = make_receipt(rng, n, with_number=i % 2 == 0)
+        if i < 2:
+            save(f"receipt_{i + 1}.pdf", digital_pdf([lines]), "receipt", [asdict(t)], doc_type="receipt")
+        else:
+            save(f"receipt_photo_{i - 1}.jpg", to_bytes(page_image(lines, rng, "photo"), "JPEG", quality=60), "receipt",
+                 [asdict(t)], doc_type="receipt")
+
+    # documents with no invoice or receipt: must produce no records and stay searchable
+    for name, lines in NON_INVOICE.items():
+        data = to_bytes(page_image(lines, rng, "clean"), "PNG") if name.endswith(".png") else digital_pdf([lines])
+        save(name, data, "non_invoice", [], doc_type="other")
 
     # unreadable files: must fail cleanly, not crash
     save("corrupted.pdf", b"%PDF-1.7\n" + bytes(rng.randrange(256) for _ in range(2000)), "corrupted", [], expect_failure="corrupted")

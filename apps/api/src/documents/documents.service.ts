@@ -65,7 +65,10 @@ export class DocumentsService {
       orderBy: { createdAt: 'desc' },
       take: Math.min(take, 200),
       skip,
-      select: { id: true, originalName: true, kind: true, size: true, pageCount: true, status: true, errorCode: true, errorMessage: true, createdAt: true },
+      select: {
+        id: true, originalName: true, kind: true, size: true, pageCount: true, status: true, detectedType: true,
+        errorCode: true, errorMessage: true, createdAt: true,
+      },
     });
   }
 
@@ -113,7 +116,7 @@ export class DocumentsService {
     // reprocess = start clean (a worker retry, by contrast, resumes)
     await this.prisma.$transaction([
       this.prisma.invoice.deleteMany({ where: { documentId: id } }),
-      this.prisma.document.update({ where: { id }, data: { status: 'queued', errorCode: null, errorMessage: null } }),
+      this.prisma.document.update({ where: { id }, data: { status: 'queued', detectedType: null, errorCode: null, errorMessage: null } }),
     ]);
     const job = await this.queue.getJob(id);
     if (job) await job.remove().catch(() => undefined); // a finished/failed job with the same id would block re-adding

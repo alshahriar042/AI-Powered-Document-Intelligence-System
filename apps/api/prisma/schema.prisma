@@ -43,6 +43,7 @@ model Document {
   storageName  String         @map("storage_name")
   pageCount    Int?           @map("page_count")
   status       DocumentStatus @default(queued)
+  detectedType String?        @map("detected_type") // invoice | receipt | mixed | other (no invoice/receipt found)
   errorCode    String?        @map("error_code")
   errorMessage String?        @map("error_message")
   createdAt    DateTime       @default(now()) @map("created_at")
@@ -95,6 +96,7 @@ model Invoice {
   pageFrom      Int?           @map("page_from")
   pageTo        Int?           @map("page_to")
   sheetName     String?        @map("sheet_name")
+  documentType  String         @default("invoice") @map("document_type") // invoice | receipt
   invoiceNumber String?        @map("invoice_number")
   numberKey     String?        @map("number_key") // folded invoice number used for duplicate / cross-check matching
   invoiceDate   DateTime?      @map("invoice_date") @db.Date

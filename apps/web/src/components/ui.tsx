@@ -15,7 +15,22 @@ const STATUS: Record<string, string> = {
   error: 'bg-red-100 text-red-800',
   warning: 'bg-amber-100 text-amber-900',
   review: 'bg-violet-100 text-violet-800',
+  invoice: 'bg-sky-100 text-sky-800',
+  receipt: 'bg-teal-100 text-teal-800',
+  mixed: 'bg-indigo-100 text-indigo-800',
+  other: 'bg-slate-100 text-slate-600',
 };
+
+/** Renders a search snippet whose matches are wrapped in [[ ]] by the API, without injecting HTML. */
+export function Snippet({ text }: { text: string | null }) {
+  if (!text) return null;
+  const parts = text.split(/(\[\[.*?\]\])/g);
+  return (
+    <span className="text-xs text-slate-600">
+      {parts.map((p, i) => (p.startsWith('[[') ? <mark key={i} className="bg-yellow-200">{p.slice(2, -2)}</mark> : <span key={i}>{p}</span>))}
+    </span>
+  );
+}
 
 export function Badge({ value }: { value: string }) {
   return (

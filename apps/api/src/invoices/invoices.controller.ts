@@ -35,10 +35,16 @@ export class InvoicesController {
   @Get('search')
   async find(@Query() q: SearchQueryDto) {
     const limit = Math.min(q.limit ?? 20, 100);
-    const filters = { supplier: q.supplier, status: q.status, dateFrom: q.dateFrom, dateTo: q.dateTo, minTotal: q.minTotal, maxTotal: q.maxTotal };
     const mode = q.mode ?? 'keyword';
-    const results = mode === 'semantic' ? await this.search.semantic(q.q ?? '', filters, limit) : await this.search.keyword(q.q ?? '', filters, limit);
-    return { mode, results };
+    const text = q.q ?? '';
+    if (q.scope === 'documents') {
+      const f = { status: q.status, type: q.type, kind: q.kind };
+      const results = mode === 'semantic' ? await this.search.semanticDocuments(text, f, limit) : await this.search.keywordDocuments(text, f, limit);
+      return { mode, scope: 'documents', results };
+    }
+    const filters = { supplier: q.supplier, status: q.status, dateFrom: q.dateFrom, dateTo: q.dateTo, minTotal: q.minTotal, maxTotal: q.maxTotal };
+    const results = mode === 'semantic' ? await this.search.semantic(text, filters, limit) : await this.search.keyword(text, filters, limit);
+    return { mode, scope: 'records', results };
   }
 
   @Get('stats')

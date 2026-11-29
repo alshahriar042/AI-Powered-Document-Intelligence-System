@@ -118,8 +118,9 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Invoice {inv.invoiceNumber ?? '(no number)'}</h1>
+        <h1 className="text-2xl font-semibold">{inv.documentType === 'receipt' ? 'Receipt' : 'Invoice'} {inv.invoiceNumber ?? '(no number)'}</h1>
         <Badge value={inv.status} />
+        <Badge value={inv.documentType} />
         <Link className="text-sm text-blue-700 hover:underline" href={`/documents/${inv.documentId}`}>{inv.document.originalName}</Link>
       </div>
       {msg && <div role="status" className={`rounded px-3 py-2 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>{msg.text}</div>}

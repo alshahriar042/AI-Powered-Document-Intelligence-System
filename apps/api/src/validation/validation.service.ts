@@ -6,7 +6,7 @@ import { supplierKey, toCents } from './keys';
 import { checkInvoice, RuleIssue } from './rules';
 
 /** Issues written by AI extraction; validation never deletes these (a reviewer resolves them). */
-export const EXTRACTION_RULES = ['ungrounded_value', 'low_confidence', 'low_ocr_confidence'];
+export const EXTRACTION_RULES = ['ungrounded_value', 'low_confidence', 'low_ocr_confidence', 'uncertain_document_type'];
 const BLOCKING: string[] = ['error', 'review'];
 
 const isSheet = (i: { sheetName: string | null }) => i.sheetName !== null;
@@ -72,7 +72,11 @@ export class ValidationService {
     return issues;
   }
 
-  /** Document is completed only when it has invoices and none needs review. Leaves queued/processing/failed alone. */
+  /**
+   * Completed when no record needs review. A document classified as containing no invoice/receipt is completed too
+   * (its text is stored and searchable); a document *expected* to hold records but yielding none goes to review.
+   * Leaves queued/failed alone.
+   */
   async refreshDocumentStatus(documentId: string) {
     const doc = await this.prisma.document.findUnique({ where: { id: documentId } });
     if (!doc || ['queued', 'failed'].includes(doc.status)) return doc?.status;
@@ -80,7 +84,8 @@ export class ValidationService {
       this.prisma.invoice.count({ where: { documentId } }),
       this.prisma.invoice.count({ where: { documentId, status: 'needs_review' } }),
     ]);
-    const status = count === 0 || needs > 0 ? 'needs_review' : 'completed';
+    const nothingExpected = count === 0 && doc.detectedType === 'other';
+    const status = needs > 0 || (count === 0 && !nothingExpected) ? 'needs_review' : 'completed';
     await this.prisma.document.update({ where: { id: documentId }, data: { status } });
     return status;
   }

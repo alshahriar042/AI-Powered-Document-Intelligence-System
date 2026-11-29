@@ -2,7 +2,8 @@ import { dateInText, ground, numbersIn } from './grounding';
 import { Extraction, Field } from './schema';
 import { segmentPages } from './segment';
 import { mapSheetRows } from './sheet-mapper';
-import { reviewReasons } from './extraction.service';
+import { detectedType, recordDecision, reviewReasons } from './extraction.service';
+import { sheetText } from '../processing/document.processor';
 
 const f = (value: string | null, evidence: string | null, confidence = 0.95): Field => ({ value, evidence, confidence, source_page: 1 });
 
@@ -19,6 +20,7 @@ Total: ৳1,437.50`;
 
 function extraction(over: Partial<Extraction> = {}): Extraction {
   return {
+    document_type: 'invoice',
     invoice_number: f('INV-2041', 'Invoice No: INV-2041'),
     invoice_date: f('2026-10-14', 'Date: 14/10/2026'),
     supplier_name: f('ACME Trading Ltd', 'ACME Trading Ltd'),
@@ -130,6 +132,45 @@ describe('mapSheetRows', () => {
 
   it('skips sheets that are not invoice tables', () => {
     expect(mapSheetRows('Notes', ['Name', 'Comment'], [{ Name: 'x', Comment: 'y' }])).toEqual([]);
+  });
+});
+
+describe('document type', () => {
+  const empty = (over: Partial<Extraction> = {}) =>
+    extraction({
+      document_type: 'other', invoice_number: f(null, null, 0), supplier_name: f(null, null, 0), total: f(null, null, 0),
+      invoice_date: f(null, null, 0), customer_name: f(null, null, 0), subtotal: f(null, null, 0), tax: f(null, null, 0),
+      currency: f(null, null, 0), line_items: [], ...over,
+    });
+
+  it('skips a section classified "other" with no invoice values (no empty records)', () => {
+    expect(recordDecision(empty())).toEqual({ save: false });
+  });
+
+  it('keeps an "other" section that still has invoice values, and marks it for review', () => {
+    expect(recordDecision(empty({ total: f('100.00', 'Total 100.00') }))).toEqual({ save: true, type: 'invoice', reclassified: true });
+    const r = reviewReasons(empty(), [{ field: 'document_type', reason: 'x' }], false).map((x) => x.rule);
+    expect(r).toEqual(['uncertain_document_type']);
+  });
+
+  it('keeps invoices and receipts as their type', () => {
+    expect(recordDecision(extraction())).toEqual({ save: true, type: 'invoice', reclassified: false });
+    expect(recordDecision(extraction({ document_type: 'receipt' }))).toEqual({ save: true, type: 'receipt', reclassified: false });
+  });
+
+  it('derives the document type from its records', () => {
+    expect(detectedType(new Set())).toBe('other');
+    expect(detectedType(new Set(['receipt']))).toBe('receipt');
+    expect(detectedType(new Set(['invoice', 'receipt']))).toBe('mixed');
+  });
+
+  it('grounding keeps the document type', () => {
+    expect(ground(extraction({ document_type: 'receipt' }), SOURCE).result.document_type).toBe('receipt');
+  });
+
+  it('renders sheet rows as searchable text', () => {
+    expect(sheetText({ columns: ['Invoice', 'Total'], rows: [{ Invoice: 'INV-1', Total: '100' }, { Invoice: '', Total: '5' }] }))
+      .toBe('Invoice: INV-1 | Total: 100\nTotal: 5\n');
   });
 });
 

@@ -7,9 +7,22 @@ export interface DocumentRow {
   size: number;
   pageCount: number | null;
   status: DocStatus;
+  detectedType: 'invoice' | 'receipt' | 'mixed' | 'other' | null;
   errorCode: string | null;
   errorMessage: string | null;
   createdAt: string;
+}
+
+export interface DocumentHit {
+  documentId: string;
+  documentName: string;
+  kind: string;
+  detectedType: string | null;
+  status: DocStatus;
+  pageNo: number | null;
+  sheetName: string | null;
+  snippet: string | null;
+  score?: string;
 }
 
 export interface ProcessingEvent {
@@ -57,6 +70,7 @@ export interface Invoice {
   pageFrom: number | null;
   pageTo: number | null;
   sheetName: string | null;
+  documentType: 'invoice' | 'receipt';
   invoiceNumber: string | null;
   invoiceDate: string | null;
   supplier: string | null;
@@ -87,6 +101,7 @@ export interface InvoiceDetail extends Invoice {
 export interface SearchHit {
   id: string;
   documentId: string;
+  documentType: 'invoice' | 'receipt';
   documentName: string;
   invoiceNumber: string | null;
   invoiceDate: string | null;
