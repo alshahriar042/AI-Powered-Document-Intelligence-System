@@ -11,6 +11,7 @@ from common import API, session
 
 http = session()
 tag = uuid.uuid4().hex[:6].upper()
+PRICE = 100 + uuid.uuid4().int % 9000 / 10  # 100.0 .. 999.9, one decimal so 5% VAT stays exact to the cent
 ok = True
 
 
@@ -42,9 +43,10 @@ files = {
     f"blank_scan_{tag}.pdf": blank_scan(),
     f"unmapped_{tag}.csv": f"Ref;Amt\nX-{tag};100\n".encode(),
     f"multipage_named_{tag}.pdf": pdf([[f"Page {i} of a long report about logistics"] for i in range(1, 6)]),
-    # unique shop name per run: an identical number-less receipt would (correctly) be flagged as a duplicate
-    f"receipt_like_{tag}.pdf": pdf([[f"Daily Fresh Grocery {tag}", "CASH RECEIPT", "Date: 24/11/2026", "Eggs (12)  x1  150.00",
-                                     "Subtotal: 150.00", "VAT 5%: 7.50", "TOTAL PAID: Tk 157.50"]]),
+    # a unique amount per run: an identical number-less receipt would (correctly) be flagged as a duplicate
+    f"receipt_like_{tag}.pdf": pdf([["Daily Fresh Grocery", "CASH RECEIPT", "Date: 24/11/2026",
+                                     f"Eggs (12)  x1  {PRICE:.2f}", f"Subtotal: {PRICE:.2f}", f"VAT 5%: {PRICE * 0.05:.2f}",
+                                     f"TOTAL PAID: Tk {PRICE * 1.05:.2f}"]]),
     f"fail_{tag}.pdf": b"%PDF-1.7 broken " + tag.encode(),
 }
 res = {r["file"]: r["documentId"] for r in http.post(f"{API}/documents", files=[("files", (n, c)) for n, c in files.items()]).json()["results"]}

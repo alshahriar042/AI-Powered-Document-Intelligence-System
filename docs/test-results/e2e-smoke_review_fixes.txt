@@ -11,8 +11,8 @@ fix 10: % and _ are literal
   PASS  '%' does not match every file name 0
 fix 5: record type can be corrected; receipts need no number
   PASS  receipt-like file -> receipt record receipt
-  FAIL  as invoice: missing number is an error 
-  FAIL  back to receipt: no number error, completed needs_review
+  PASS  as invoice: missing number is an error 
+  PASS  back to receipt: no number error, completed completed
   PASS  type changes audited 
 
-RESULT: FAIL
+RESULT: PASS
