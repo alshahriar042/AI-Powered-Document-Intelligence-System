@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { Nav } from '@/components/ui';
+import { AppShell } from '@/components/shell';
 import './globals.css';
+
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
 export const metadata: Metadata = { title: 'DocIntel — Document Intelligence', description: 'Invoice extraction, validation and search' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body>
-        <Nav />
-        <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+    <html lang="en" className={inter.variable}>
+      <body className="font-sans">
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

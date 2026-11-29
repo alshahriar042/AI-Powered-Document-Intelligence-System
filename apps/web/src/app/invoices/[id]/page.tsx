@@ -1,15 +1,19 @@
 'use client';
+import {
+  AlertOctagon, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows,
+  History, Info, ListOrdered, Loader2, Plus, Quote, Save, Trash2, Undo2,
+} from 'lucide-react';
 import Link from 'next/link';
 import { use, useEffect, useMemo, useState } from 'react';
-import { Badge, btn, btnPrimary, Card, ErrorBox, input } from '@/components/ui';
+import { Badge, btn, btnPrimary, Card, ErrorBox, input, LoadingRows, Notice, PageHeader, Skeleton, timeAgo } from '@/components/ui';
 import { api, ApiError, money, useApi } from '@/lib/api';
-import type { FieldMeta, InvoiceDetail, LineItem } from '@/lib/types';
+import type { FieldMeta, Issue, InvoiceDetail, LineItem } from '@/lib/types';
 
-const FIELDS: { key: string; label: string; col: keyof InvoiceDetail; type?: string }[] = [
-  { key: 'invoice_number', label: 'Invoice number', col: 'invoiceNumber' },
-  { key: 'invoice_date', label: 'Invoice date', col: 'invoiceDate', type: 'date' },
-  { key: 'supplier_name', label: 'Supplier', col: 'supplier' },
-  { key: 'customer_name', label: 'Customer', col: 'customer' },
+const FIELDS: { key: string; label: string; col: keyof InvoiceDetail; type?: string; wide?: boolean }[] = [
+  { key: 'invoice_number', label: 'Number', col: 'invoiceNumber' },
+  { key: 'invoice_date', label: 'Date', col: 'invoiceDate', type: 'date' },
+  { key: 'supplier_name', label: 'Supplier', col: 'supplier', wide: true },
+  { key: 'customer_name', label: 'Customer', col: 'customer', wide: true },
   { key: 'subtotal', label: 'Subtotal', col: 'subtotal' },
   { key: 'tax', label: 'Tax', col: 'tax' },
   { key: 'total', label: 'Total', col: 'total' },
@@ -28,37 +32,58 @@ type Lines = { description: string; quantity: string; unit_price: string; amount
 const toLines = (items: LineItem[]): Lines =>
   items.map((l) => ({ description: l.description ?? '', quantity: l.quantity ?? '', unit_price: l.unitPrice ?? '', amount: l.amount ?? '' }));
 
+const SEVERITY = {
+  error: { icon: AlertOctagon, cls: 'border-red-200 bg-red-50', text: 'text-red-800', iconCls: 'text-red-500' },
+  review: { icon: AlertTriangle, cls: 'border-violet-200 bg-violet-50', text: 'text-violet-900', iconCls: 'text-violet-500' },
+  warning: { icon: Info, cls: 'border-amber-200 bg-amber-50', text: 'text-amber-900', iconCls: 'text-amber-500' },
+};
+
+function ConfidenceBar({ value }: { value: number }) {
+  const pct = Math.round(value * 100);
+  const color = value >= 0.85 ? 'bg-emerald-500' : value >= 0.7 ? 'bg-amber-500' : 'bg-red-500';
+  return (
+    <span className="flex items-center gap-1.5" title={`Model confidence ${pct}%`}>
+      <span className="h-1 w-10 overflow-hidden rounded-full bg-slate-200"><span className={`block h-full ${color}`} style={{ width: `${pct}%` }} /></span>
+      <span className="text-[11px] tabular-nums text-slate-400">{pct}%</span>
+    </span>
+  );
+}
+
 function SourceView({ inv }: { inv: InvoiceDetail }) {
   const pages = inv.pageFrom ? Array.from({ length: (inv.pageTo ?? inv.pageFrom) - inv.pageFrom + 1 }, (_, i) => inv.pageFrom! + i) : [];
-  const [page, setPage] = useState(pages[0]);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [page]);
+  const [idx, setIdx] = useState(0);
+  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading');
+  useEffect(() => setState('loading'), [idx]);
 
   if (!pages.length) {
     return (
-      <Card title="Source">
-        <p className="text-sm text-slate-600">Spreadsheet row from <b>{inv.document.originalName}</b> (sheet {inv.sheetName}).</p>
-        <p className="mt-2 text-xs text-slate-500">{(inv.fields.invoice_number as FieldMeta | undefined)?.evidence}</p>
+      <Card title="Source" icon={Eye}>
+        <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+          <FileText className="mt-0.5 h-4 w-4 text-slate-400" aria-hidden />
+          <div>Spreadsheet row from <Link className="font-medium text-brand-600 hover:underline" href={`/documents/${inv.documentId}`}>{inv.document.originalName}</Link>
+            <p className="mt-1 font-mono text-xs text-slate-500">{(inv.fields.invoice_number as FieldMeta | undefined)?.evidence}</p></div>
+        </div>
       </Card>
     );
   }
+  const page = pages[idx];
   return (
-    <Card
-      title={`Source — page ${page}`}
+    <Card title={`Source · page ${page}`} icon={Eye}
       actions={pages.length > 1 && (
-        <div className="flex gap-1">
-          {pages.map((p) => (
-            <button key={p} onClick={() => setPage(p)} className={`rounded px-2 text-xs ${p === page ? 'bg-blue-600 text-white' : 'bg-slate-100'}`}>{p}</button>
-          ))}
+        <div className="flex items-center gap-1">
+          <button className="rounded-md p-1 hover:bg-slate-100 disabled:opacity-30" disabled={idx === 0} onClick={() => setIdx(idx - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="text-xs tabular-nums text-slate-500">{idx + 1}/{pages.length}</span>
+          <button className="rounded-md p-1 hover:bg-slate-100 disabled:opacity-30" disabled={idx === pages.length - 1} onClick={() => setIdx(idx + 1)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></button>
         </div>
-      )}
-    >
-      {failed ? (
-        <p className="text-sm text-slate-500">Preview unavailable.</p>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/api/backend/documents/${inv.documentId}/pages/${page}/image`} alt={`Page ${page} of ${inv.document.originalName}`}
-          onError={() => setFailed(true)} className="w-full rounded border border-slate-200" />
+      )}>
+      {state === 'failed' ? <p className="text-sm text-slate-500">Preview unavailable.</p> : (
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+          {state === 'loading' && <Skeleton className="absolute inset-0 h-full w-full" />}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/backend/documents/${inv.documentId}/pages/${page}/image`} alt={`Page ${page} of ${inv.document.originalName}`}
+            onLoad={() => setState('ok')} onError={() => setState('failed')}
+            className={`w-full transition-opacity ${state === 'ok' ? 'opacity-100' : 'min-h-[28rem] opacity-0'}`} />
+        </div>
       )}
     </Card>
   );
@@ -93,7 +118,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   }, [form, lines, inv]);
 
   if (error) return <ErrorBox message={error} />;
-  if (!inv) return <p className="text-slate-500">Loading…</p>;
+  if (!inv) return <Card><LoadingRows rows={8} /></Card>;
 
   const submit = async (body: Record<string, unknown>, okText: string) => {
     setSaving(true);
@@ -103,151 +128,204 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
       setMsg({ ok: true, text: okText });
       await reload();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'This invoice changed meanwhile — reloaded, please check again.' : (e as Error).message });
+      setMsg({ ok: false, text: e instanceof ApiError && e.status === 409 ? 'This record changed meanwhile — reloaded, please check again.' : (e as Error).message });
       if (e instanceof ApiError && e.status === 409) await reload();
     } finally {
       setSaving(false);
     }
+  };
+  const discard = () => {
+    setForm(Object.fromEntries(FIELDS.map((f) => [f.key, shown(inv, f)])));
+    setLines(toLines(inv.lineItems));
   };
 
   const open = inv.issues.filter((i) => !i.resolvedAt);
   const resolved = inv.issues.filter((i) => i.resolvedAt);
   const fieldIssues = (key: string) => open.filter((i) => i.field?.split(',').includes(key));
   const meta = (key: string) => inv.fields[key] as FieldMeta | undefined;
+  const nChanges = Object.keys(changes).length;
+  const lineSum = lines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const kind = inv.documentType === 'receipt' ? 'Receipt' : 'Invoice';
+  const order: Issue['severity'][] = ['error', 'review', 'warning'];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{inv.documentType === 'receipt' ? 'Receipt' : 'Invoice'} {inv.invoiceNumber ?? '(no number)'}</h1>
-        <Badge value={inv.status} />
-        <label className="flex items-center gap-1 text-xs text-slate-500">
-          Type
-          <select aria-label="Record type" value={inv.documentType} disabled={saving}
-            onChange={(e) => submit({ document_type: e.target.value }, `Saved as ${e.target.value} and re-validated`)}
-            className="rounded border border-slate-300 px-1 py-0.5 text-xs">
-            <option value="invoice">invoice</option>
-            <option value="receipt">receipt</option>
-          </select>
-        </label>
-        <Link className="text-sm text-blue-700 hover:underline" href={`/documents/${inv.documentId}`}>{inv.document.originalName}</Link>
-      </div>
-      {msg && <div role="status" className={`rounded px-3 py-2 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>{msg.text}</div>}
+    <div className="pb-24">
+      <Link href={`/documents/${inv.documentId}`} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="h-4 w-4" />{inv.document.originalName}
+      </Link>
+      <PageHeader title={<>{kind} {inv.invoiceNumber ?? <span className="text-slate-400">(no number)</span>}</>}
+        actions={
+          <label className="flex items-center gap-2 text-sm text-slate-500">
+            Type
+            <select aria-label="Record type" value={inv.documentType} disabled={saving}
+              onChange={(e) => submit({ document_type: e.target.value }, `Saved as ${e.target.value} and re-validated`)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm shadow-sm focus:border-brand-500 focus:outline-none">
+              <option value="invoice">Invoice</option>
+              <option value="receipt">Receipt</option>
+            </select>
+          </label>
+        }>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Badge value={inv.status} />
+          <span className="text-sm font-semibold tabular-nums text-slate-700">{money(inv.total, inv.currency)}</span>
+          <span className="text-sm text-slate-400">· {inv.supplier ?? 'unknown supplier'}</span>
+        </div>
+      </PageHeader>
+      {msg && <div className="mb-4"><Notice ok={msg.ok}>{msg.text}</Notice></div>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <Card title="Issues">
-            {!open.length ? <p className="text-sm text-emerald-700">No open issues.</p> : (
-              <ul className="space-y-2">
-                {open.map((i) => (
-                  <li key={i.id} className="flex items-start gap-2 text-sm">
-                    <Badge value={i.severity} />
-                    <div className="flex-1">
-                      <div className="font-medium">{i.rule.replace(/_/g, ' ')}{i.field && <span className="text-slate-500"> · {i.field}</span>}</div>
-                      <div className="text-slate-600">{i.message}</div>
+      <div className="grid gap-6 xl:grid-cols-5">
+        <div className="space-y-6 xl:col-span-3">
+          {open.length === 0 ? (
+            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-800">
+              <CheckCircle2 className="h-5 w-5" aria-hidden />
+              <span><b>All checks passed.</b>{resolved.length > 0 && ` ${resolved.length} issue(s) were resolved by a reviewer.`}</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {[...open].sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity)).map((i) => {
+                const s = SEVERITY[i.severity];
+                return (
+                  <div key={i.id} className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${s.cls}`}>
+                    <s.icon className={`mt-0.5 h-4 w-4 shrink-0 ${s.iconCls}`} aria-hidden />
+                    <div className={`min-w-0 flex-1 text-sm ${s.text}`}>
+                      <p className="font-medium capitalize">{i.rule.replace(/_/g, ' ')}{i.field && <span className="font-normal normal-case opacity-70"> · {i.field}</span>}</p>
+                      <p className="opacity-90">{i.message}</p>
                     </div>
-                    <button className="text-xs text-blue-700 hover:underline" disabled={saving}
-                      onClick={() => submit({ resolve_issue_ids: [i.id] }, 'Issue marked as checked')}>Accept</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {resolved.length > 0 && <p className="mt-2 text-xs text-slate-500">{resolved.length} resolved issue(s)</p>}
-          </Card>
+                    <button className="inline-flex items-center gap-1 rounded-lg bg-white/70 px-2.5 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-white"
+                      disabled={saving} onClick={() => submit({ resolve_issue_ids: [i.id] }, 'Issue marked as checked')}>
+                      <Check className="h-3.5 w-3.5" aria-hidden />Accept
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-          <Card title="Extracted fields" actions={
-            <button className={btnPrimary} disabled={saving || !Object.keys(changes).length}
-              onClick={() => submit(changes, 'Saved and re-validated')}>
-              {saving ? 'Saving…' : `Save ${Object.keys(changes).length || ''} change(s)`}
-            </button>
-          }>
-            <div className="space-y-3">
+          <Card title="Extracted fields" icon={Quote}>
+            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
               {FIELDS.map((f) => {
                 const m = meta(f.key);
-                const issues = fieldIssues(f.key);
+                const flagged = fieldIssues(f.key).length > 0;
+                const changed = form[f.key] !== undefined && (form[f.key] ?? '').trim() !== shown(inv, f);
                 return (
-                  <div key={f.key}>
-                    <label className="flex items-center justify-between text-xs font-medium text-slate-600" htmlFor={f.key}>
-                      {f.label}
-                      {m && <span className={m.confidence < 0.7 ? 'text-amber-700' : 'text-slate-400'}>confidence {(m.confidence * 100).toFixed(0)}%</span>}
-                    </label>
+                  <div key={f.key} className={f.wide ? 'sm:col-span-2' : ''}>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-xs font-medium text-slate-600" htmlFor={f.key}>
+                        {f.label}{changed && <span className="ml-1.5 rounded bg-brand-50 px-1 text-[10px] font-semibold uppercase text-brand-700">edited</span>}
+                      </label>
+                      {m && m.value !== null && <ConfidenceBar value={m.confidence} />}
+                    </div>
                     <input id={f.key} type={f.type ?? 'text'} value={form[f.key] ?? ''} placeholder="not found"
+                      inputMode={MONEY.has(f.key) ? 'decimal' : undefined}
                       onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                      className={`${input} ${issues.length ? 'border-red-400' : ''}`} />
-                    {m?.evidence && <p className="mt-0.5 truncate text-xs text-slate-500" title={m.evidence}>“{m.evidence}”{m.source_page ? ` · p.${m.source_page}` : ''}</p>}
+                      className={`${input} ${MONEY.has(f.key) ? 'text-right tabular-nums' : ''} ${flagged ? 'border-red-300 ring-4 ring-red-50' : ''}`} />
+                    {m?.evidence && (
+                      <p className="mt-1 truncate text-xs text-slate-400" title={m.evidence}>
+                        “{m.evidence}”{m.source_page ? ` · p.${m.source_page}` : ''}
+                      </p>
+                    )}
                   </div>
                 );
               })}
             </div>
           </Card>
 
-          <Card title="Line items" actions={
-            <button className={btn} onClick={() => setLines([...lines, { description: '', quantity: '', unit_price: '', amount: '' }])}>Add line</button>
-          }>
-            <div className="overflow-x-auto">
-              <table>
-                <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th><th /></tr></thead>
-                <tbody>
-                  {lines.map((l, i) => (
-                    <tr key={i}>
-                      {(['description', 'quantity', 'unit_price', 'amount'] as const).map((k) => (
-                        <td key={k}>
-                          <input aria-label={`line ${i + 1} ${k}`} className={input} value={l[k]}
-                            onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />
+          <Card title={`Line items (${lines.length})`} icon={ListOrdered} padded={false}
+            actions={<button className={btn} onClick={() => setLines([...lines, { description: '', quantity: '', unit_price: '', amount: '' }])}><Plus className="h-4 w-4" aria-hidden />Add line</button>}>
+            {lines.length === 0 ? <p className="px-5 py-6 text-sm text-slate-500">No line items.</p> : (
+              <div className="overflow-x-auto">
+                <table className="table-modern">
+                  <thead><tr><th>Description</th><th className="w-20">Qty</th><th className="w-32 text-right">Unit price</th><th className="w-32 text-right">Amount</th><th className="w-10" /></tr></thead>
+                  <tbody>
+                    {lines.map((l, i) => (
+                      <tr key={i}>
+                        {(['description', 'quantity', 'unit_price', 'amount'] as const).map((k) => (
+                          <td key={k} className="!px-2 !py-1.5">
+                            <input aria-label={`line ${i + 1} ${k}`} value={l[k]}
+                              className={`${input} border-transparent shadow-none hover:border-slate-200 ${k === 'description' ? '' : 'text-right tabular-nums'}`}
+                              onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />
+                          </td>
+                        ))}
+                        <td className="!px-2">
+                          <button aria-label={`remove line ${i + 1}`} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button>
                         </td>
-                      ))}
-                      <td><button aria-label={`remove line ${i + 1}`} className="text-xs text-red-600" onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {lines.length > 0 && (
-                <p className="mt-2 text-right text-xs text-slate-500">
-                  Sum of lines: {money(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))}
-                </p>
-              )}
-            </div>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="flex justify-end gap-6 border-t border-slate-100 px-5 py-3 text-sm">
+                  <span className="text-slate-500">Sum of lines</span>
+                  <span className={`font-semibold tabular-nums ${inv.subtotal && Math.abs(lineSum - Number(inv.subtotal)) > 0.02 ? 'text-red-600' : 'text-slate-900'}`}>{money(lineSum)}</span>
+                </div>
+              </div>
+            )}
           </Card>
         </div>
 
-        <div className="space-y-4">
-          <SourceView inv={inv} />
+        <div className="space-y-6 xl:col-span-2">
+          <div className="xl:sticky xl:top-6 space-y-6">
+            <SourceView inv={inv} />
 
-          <Card title="Cross-checks">
-            {!inv.crossVerifications.length ? <p className="text-sm text-slate-500">No other source for this invoice.</p> : (
-              <ul className="space-y-2 text-sm">
-                {inv.crossVerifications.map((c) => (
-                  <li key={c.id}>
-                    <Badge value={c.status} />{' '}
-                    {c.partner ? (
-                      <Link className="text-blue-700 hover:underline" href={`/invoices/${c.partner.id}`}>
-                        {c.partner.document.originalName}{c.partner.sheetName ? ` (sheet ${c.partner.sheetName})` : ''}
-                      </Link>
-                    ) : 'no matching record in the other source'}
-                    {c.mismatches?.map((m) => (
-                      <div key={m.field} className="ml-4 text-xs text-red-700">
-                        {m.field}: {c.invoiceAId === inv.id ? `${m.a} here vs ${m.b}` : `${m.b} here vs ${m.a}`}
+            <Card title="Cross-checks" icon={GitCompareArrows}>
+              {!inv.crossVerifications.length ? <p className="text-sm text-slate-500">No other source holds this {kind.toLowerCase()}.</p> : (
+                <ul className="space-y-3">
+                  {inv.crossVerifications.map((c) => (
+                    <li key={c.id} className="rounded-lg border border-slate-100 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        {c.partner ? (
+                          <Link className="truncate text-sm font-medium text-brand-600 hover:underline" href={`/invoices/${c.partner.id}`}>
+                            {c.partner.document.originalName}{c.partner.sheetName ? ` · ${c.partner.sheetName}` : ''}
+                          </Link>
+                        ) : <span className="text-sm text-slate-500">No matching record</span>}
+                        <Badge value={c.status} />
                       </div>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                      {c.mismatches?.map((m) => (
+                        <div key={m.field} className="mt-2 grid grid-cols-3 gap-2 text-xs">
+                          <span className="font-medium text-slate-600">{m.field}</span>
+                          <span className="tabular-nums text-slate-900">{c.invoiceAId === inv.id ? m.a : m.b} <span className="text-slate-400">here</span></span>
+                          <span className="tabular-nums text-red-600">{c.invoiceAId === inv.id ? m.b : m.a} <span className="text-slate-400">there</span></span>
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
-          <Card title="Correction history">
-            {!inv.corrections.length ? <p className="text-sm text-slate-500">No manual changes.</p> : (
-              <ul className="space-y-1 text-xs">
-                {inv.corrections.map((c) => (
-                  <li key={c.id}>
-                    <span className="text-slate-400">{new Date(c.createdAt).toLocaleString()}</span> {c.correctedBy}:{' '}
-                    <b>{c.field}</b> {c.field === 'line_items' ? 'updated' : <>“{c.oldValue ?? '∅'}” → “{c.newValue ?? '∅'}”</>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+            <Card title="History" icon={History}>
+              {!inv.corrections.length ? <p className="text-sm text-slate-500">No manual changes yet.</p> : (
+                <ol className="space-y-3">
+                  {inv.corrections.map((c) => (
+                    <li key={c.id} className="text-xs">
+                      <p className="text-slate-400">{timeAgo(c.createdAt)} · {c.correctedBy}</p>
+                      <p className="mt-0.5 text-slate-700">
+                        <b>{c.field.replace('issue:', 'accepted ').replace(/_/g, ' ')}</b>{' '}
+                        {c.field === 'line_items' ? 'updated' : c.field.startsWith('issue:') ? '' : <><span className="text-slate-400 line-through">{c.oldValue ?? '∅'}</span> → {c.newValue ?? '∅'}</>}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
+
+      {/* sticky save bar appears only when something changed */}
+      {nChanges > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur lg:left-64">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+            <p className="text-sm text-slate-600"><b>{nChanges}</b> unsaved change{nChanges === 1 ? '' : 's'} · saving re-runs all checks</p>
+            <div className="flex gap-2">
+              <button className={btn} onClick={discard} disabled={saving}><Undo2 className="h-4 w-4" aria-hidden />Discard</button>
+              <button className={btnPrimary} onClick={() => submit(changes, 'Saved and re-validated')} disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}Save changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

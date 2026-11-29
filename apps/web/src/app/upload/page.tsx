@@ -1,10 +1,12 @@
 'use client';
+import { ArrowRight, CheckCircle2, CloudUpload, Copy, Loader2, Trash2, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type DragEvent } from 'react';
-import { Badge, btnPrimary, Card } from '@/components/ui';
+import { btn, btnPrimary, Card, FileIcon, PageHeader } from '@/components/ui';
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv';
 const MAX_MB = 50;
+const FORMATS = ['PDF', 'JPG', 'PNG', 'TIFF', 'XLSX', 'XLS', 'CSV'];
 
 interface Item {
   file: File;
@@ -14,6 +16,13 @@ interface Item {
   documentId?: string;
 }
 
+function kindOf(name: string) {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (ext === 'pdf') return 'pdf';
+  if (['xlsx', 'xls', 'csv'].includes(ext)) return ext;
+  return 'image';
+}
+
 /** One request per file so each gets its own progress bar and result (XHR: fetch has no upload progress). */
 function uploadOne(file: File, onProgress: (p: number) => void): Promise<{ status: number; body: any }> {
   return new Promise((resolve) => {
@@ -21,11 +30,26 @@ function uploadOne(file: File, onProgress: (p: number) => void): Promise<{ statu
     const form = new FormData();
     form.append('files', file);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => resolve({ status: xhr.status, body: JSON.parse(xhr.responseText || '{}') });
+    xhr.onload = () => {
+      let body: any = {};
+      try { body = JSON.parse(xhr.responseText || '{}'); } catch { /* non-JSON error page */ }
+      resolve({ status: xhr.status, body });
+    };
     xhr.onerror = () => resolve({ status: 0, body: { message: 'Network error' } });
     xhr.open('POST', '/api/backend/documents');
     xhr.send(form);
   });
+}
+
+function StateLabel({ it }: { it: Item }) {
+  switch (it.state) {
+    case 'uploading': return <span className="flex items-center gap-1 text-xs text-blue-600"><Loader2 className="h-3.5 w-3.5 animate-spin" />{it.progress}%</span>;
+    case 'accepted': return <span className="flex items-center gap-1 text-xs font-medium text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" />Queued</span>;
+    case 'duplicate': return <span className="flex items-center gap-1 text-xs font-medium text-amber-700"><Copy className="h-3.5 w-3.5" />Already uploaded</span>;
+    case 'rejected':
+    case 'error': return <span className="flex items-center gap-1 text-xs font-medium text-red-600"><XCircle className="h-3.5 w-3.5" />{it.state === 'error' ? 'Failed' : 'Rejected'}</span>;
+    default: return <span className="text-xs text-slate-400">Ready</span>;
+  }
 }
 
 export default function UploadPage() {
@@ -66,9 +90,13 @@ export default function UploadPage() {
     add(e.dataTransfer.files);
   };
 
+  const ready = items.filter((i) => i.state === 'ready').length;
+  const done = items.filter((i) => i.state === 'accepted').length;
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Upload documents</h1>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Upload documents" description="Invoices, receipts, scans, photos and ledgers. Each file is processed in the background." />
+
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
@@ -77,41 +105,57 @@ export default function UploadPage() {
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && picker.current?.click()}
         role="button"
         tabIndex={0}
-        className={`cursor-pointer rounded-lg border-2 border-dashed p-10 text-center ${drag ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-white'}`}
+        aria-label="Choose files to upload"
+        className={`group cursor-pointer rounded-2xl border-2 border-dashed px-6 py-14 text-center transition ${drag
+          ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-white hover:border-brand-400 hover:bg-brand-50/40'}`}
       >
-        <p className="font-medium">Drop files here or click to choose</p>
-        <p className="mt-1 text-sm text-slate-500">PDF, JPG, PNG, TIFF, XLSX, XLS, CSV · up to {MAX_MB} MB each</p>
+        <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl transition ${drag ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-600 group-hover:scale-105'}`}>
+          <CloudUpload className="h-7 w-7" aria-hidden />
+        </div>
+        <p className="mt-4 text-base font-medium text-slate-900">Drop files here, or <span className="text-brand-600">browse</span></p>
+        <p className="mt-1 text-sm text-slate-500">Up to {MAX_MB} MB per file · many files at once</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+          {FORMATS.map((f) => <span key={f} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{f}</span>)}
+        </div>
         <input ref={picker} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
       </div>
 
       {items.length > 0 && (
-        <Card
-          title={`${items.length} file(s)`}
+        <Card className="mt-6" padded={false}
+          title={`${items.length} file${items.length === 1 ? '' : 's'}${done ? ` · ${done} queued` : ''}`}
           actions={
             <div className="flex gap-2">
-              <button className="text-sm text-slate-500 hover:underline" disabled={busy} onClick={() => setItems([])}>Clear</button>
-              <button className={btnPrimary} disabled={busy || !items.some((i) => i.state === 'ready')} onClick={start}>
-                {busy ? 'Uploading…' : 'Upload'}
+              <button className={btn} disabled={busy} onClick={() => setItems([])}><Trash2 className="h-4 w-4" aria-hidden />Clear</button>
+              <button className={btnPrimary} disabled={busy || !ready} onClick={start}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudUpload className="h-4 w-4" aria-hidden />}
+                {busy ? 'Uploading…' : `Upload ${ready || ''}`}
               </button>
             </div>
           }
         >
           <ul className="divide-y divide-slate-100">
             {items.map((it, i) => (
-              <li key={i} className="flex items-center gap-3 py-2 text-sm">
-                <span className="w-1/3 truncate" title={it.file.name}>{it.file.name}</span>
-                <span className="w-20 text-right text-slate-500">{(it.file.size / 1024).toFixed(0)} KB</span>
-                <div className="h-2 flex-1 rounded bg-slate-100" aria-label={`upload progress ${it.progress}%`}>
-                  <div className="h-2 rounded bg-blue-500 transition-all" style={{ width: `${it.progress}%` }} />
+              <li key={i} className="flex items-center gap-3 px-5 py-3">
+                <FileIcon kind={kindOf(it.file.name)} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="truncate text-sm font-medium text-slate-900" title={it.file.name}>{it.file.name}</p>
+                    <StateLabel it={it} />
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100" aria-label={`upload progress ${it.progress}%`}>
+                      <div className={`h-full rounded-full transition-all ${it.state === 'error' || it.state === 'rejected' ? 'bg-red-400' : it.state === 'duplicate' ? 'bg-amber-400' : 'bg-brand-500'}`}
+                        style={{ width: `${it.state === 'rejected' ? 100 : it.progress}%` }} />
+                    </div>
+                    <span className="w-16 text-right text-xs tabular-nums text-slate-500">{(it.file.size / 1024).toFixed(0)} KB</span>
+                  </div>
+                  {it.message && <p className="mt-1 text-xs text-slate-500">{it.message}</p>}
                 </div>
-                <span className="w-56 text-right">
-                  {it.documentId ? (
-                    <Link className="text-blue-700 hover:underline" href={`/documents/${it.documentId}`}>{it.state} →</Link>
-                  ) : (
-                    <Badge value={it.state} />
-                  )}
-                  {it.message && <span className="ml-2 text-xs text-slate-500">{it.message}</span>}
-                </span>
+                {it.documentId && (
+                  <Link href={`/documents/${it.documentId}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-brand-600" aria-label={`Open ${it.file.name}`}>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
