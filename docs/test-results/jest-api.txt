@@ -1,61 +1,10 @@
-PASS src/documents/file-type.spec.ts (18.693 s)
-  detectType
-    √ detects by magic bytes, not extension (17 ms)
-    √ accepts spreadsheets only with matching container and extension (1 ms)
-    √ accepts csv only when it is text (2 ms)
-    √ rejects unknown files (1 ms)
+PASS src/documents/file-type.spec.ts (11.761 s)
+PASS src/search/match.spec.ts (11.767 s)
+PASS src/validation/rules.spec.ts (11.769 s)
+PASS src/extraction/extraction.spec.ts (17.024 s)
 
-PASS src/validation/rules.spec.ts (18.76 s)
-  checkInvoice
-    √ passes a consistent invoice (11 ms)
-    √ flags missing required fields as errors (1 ms)
-    √ does not require a number on receipts, but still requires date, supplier and total (1 ms)
-    √ flags subtotal + tax != total (1 ms)
-    √ allows cent-level rounding (1 ms)
-    √ flags line items that do not add up to the subtotal
-    √ uses total - tax when subtotal is missing (1 ms)
-    √ warns on wrong line math and incomplete lines
-    √ flags negative amounts, unusual tax, future and old dates, missing currency (1 ms)
-  keys
-    √ folds OCR look-alikes and punctuation in invoice numbers (1 ms)
-    √ normalises supplier names
-  compareInvoices
-    √ matches the same invoice (1 ms)
-    √ reports every differing field, incl. an OCR-misread number
-    √ ignores fields missing on one side
-
-PASS src/extraction/extraction.spec.ts (24.979 s)
-  likeContains
-    √ matches %, _ and backslash literally (13 ms)
-  grounding (no invented values)
-    √ keeps values that are in the document (3 ms)
-    √ nulls a value the model invented
-    √ nulls a value whose evidence does not contain it (1 ms)
-    √ rejects a date that is not written in the evidence (1 ms)
-    √ drops line-item numbers that are not in the document (1 ms)
-    √ keeps explicit nulls without flagging (1 ms)
-    √ parses numbers and dates in common formats (3 ms)
-  segmentPages
-    √ splits back-to-back invoices and keeps continuation pages together (1 ms)
-    √ does not take a "TAX INVOICE" heading as the invoice number
-    √ starts a new invoice on "Page 1 of N"
-  mapSheetRows
-    √ maps clean headers without the LLM (1 ms)
-    √ skips sheets that are not invoice tables (1 ms)
-  document type
-    √ skips a section classified "other" with no invoice values (no empty records) (1 ms)
-    √ a letterhead name alone does not turn "other" into an invoice
-    √ keeps an "other" section that still has a number or total, and marks it for review
-    √ a kept "other" section that reads like a receipt is saved as a receipt (no number required) (1 ms)
-    √ keeps invoices and receipts as their type
-    √ derives the document type; "other" only when the model classified sections as other
-    √ grounding keeps the document type (1 ms)
-    √ renders sheet rows as searchable text
-  reviewReasons
-    √ flags low confidence key fields, ungrounded values and low OCR
-
-Test Suites: 3 passed, 3 total
-Tests:       40 passed, 40 total
+Test Suites: 4 passed, 4 total
+Tests:       48 passed, 48 total
 Snapshots:   0 total
-Time:        26.822 s, estimated 39 s
+Time:        18.996 s
 Ran all test suites.

@@ -95,9 +95,12 @@ def test_ruled_table_lines_are_removed_and_cells_read(tmp_path):
     p = tmp_path / "table.png"
     ruled_table_image().save(p)
     text = extract.extract_image(p)[0]["text"]
-    for value in ("Office chair", "9,000.00", "Printer toner", "15,350.00"):
-        assert value in text
-    assert "|" not in text
+    lines = text.splitlines()
+    # read cell by cell: every table row is one line with its cells kept together
+    assert "Item | Qty | Amount" in lines
+    assert "Office chair | 2 | 9,000.00" in lines
+    assert "Printer toner | 1 | 3,800.00" in lines
+    assert any(l.startswith("Total |") and l.endswith("15,350.00") for l in lines)
 
 
 def test_plain_page_is_not_altered():

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { GeminiClient } from '../extraction/gemini.client';
 import { PrismaService } from '../prisma.service';
+import { buildMatch } from './match';
 
 export interface SearchFilters {
   supplier?: string;
@@ -13,6 +14,13 @@ export interface SearchFilters {
 }
 
 const MAX_CHUNK_TEXT = 2000;
+
+type DocRow = Record<string, unknown> & { pageText?: string | null };
+
+/** Adds the organised match (row / cells / entities) and keeps the full page text out of the response. */
+function organise(hits: DocRow[], q: string) {
+  return hits.map(({ pageText, ...rest }) => ({ ...rest, match: buildMatch(pageText ?? null, q) }));
+}
 
 /** ILIKE pattern for "contains", with the user's %, _ and \ matched literally (backslash is Postgres' LIKE escape). */
 export function likeContains(text: string): string {
@@ -121,35 +129,41 @@ export class SearchService {
         SELECT ${DOC_SELECT}, NULL::int AS "pageNo", NULL AS "sheetName", NULL AS snippet
         FROM documents d WHERE true ${docFilters(f)} ORDER BY d.created_at DESC LIMIT ${limit}`;
     }
-    return this.prisma.$queryRaw`
+    const hits = await this.prisma.$queryRaw<DocRow[]>`
       SELECT * FROM (
-        SELECT ${DOC_SELECT}, NULL::int AS "pageNo", NULL::text AS "sheetName", NULL::text AS snippet, 2.0::float AS rank
+        SELECT ${DOC_SELECT}, NULL::int AS "pageNo", NULL::text AS "sheetName", NULL::text AS snippet, 2.0::float AS rank,
+          NULL::text AS "pageText"
         FROM documents d
         WHERE d.original_name ILIKE ${likeContains(text)} ${docFilters(f)}
         UNION ALL
         SELECT ${DOC_SELECT}, p.page_no, p.sheet_name,
           ts_headline('simple', coalesce(p.text, ''), websearch_to_tsquery('simple', ${text}),
                       'MaxWords=35, MinWords=12, MaxFragments=2, StartSel=[[, StopSel=]]'),
-          ts_rank(to_tsvector('simple', coalesce(p.text, '')), websearch_to_tsquery('simple', ${text}))::float
+          ts_rank(to_tsvector('simple', coalesce(p.text, '')), websearch_to_tsquery('simple', ${text}))::float,
+          p.text
         FROM document_pages p JOIN documents d ON d.id = p.document_id
         WHERE to_tsvector('simple', coalesce(p.text, '')) @@ websearch_to_tsquery('simple', ${text}) ${docFilters(f)}
       ) hits
       ORDER BY rank DESC, "createdAt" DESC
       LIMIT ${limit}`;
+    return organise(hits, text);
   }
 
   /** Documents by meaning: nearest pages / sheets, any document type. */
   async semanticDocuments(q: string, f: DocumentFilters, limit: number) {
     if (!q.trim()) return [];
     const [v] = await this.llm.embed([q], 'RETRIEVAL_QUERY');
-    return this.prisma.$queryRaw`
+    const hits = await this.prisma.$queryRaw<DocRow[]>`
       SELECT ${DOC_SELECT}, c.page_no AS "pageNo", c.sheet_name AS "sheetName",
+        (SELECT dp.text FROM document_pages dp WHERE dp.document_id = c.document_id
+           AND dp.page_no IS NOT DISTINCT FROM c.page_no AND dp.sheet_name IS NOT DISTINCT FROM c.sheet_name LIMIT 1) AS "pageText",
         -- drop the "<file>, page N:" label that is only there to give the embedding context
         left(substr(c.text, strpos(c.text, E'\n') + 1), 300) AS snippet,
         round((1 - (c.embedding <=> ${vec(v)}::vector))::numeric, 4) AS score
       FROM chunks c JOIN documents d ON d.id = c.document_id
       WHERE c.invoice_id IS NULL AND c.embedding IS NOT NULL ${docFilters(f)}
       ORDER BY c.embedding <=> ${vec(v)}::vector LIMIT ${limit}`;
+    return organise(hits, q);
   }
 
   /** Semantic: nearest invoices by meaning (works across wording and languages). */

@@ -2,9 +2,25 @@
 import { ChevronRight, Loader2, Search, SearchX, SlidersHorizontal, Sparkles, Type } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { Highlight, MatchView } from '@/components/match-view';
 import { Badge, btnPrimary, Card, Empty, ErrorBox, FileIcon, input, PageHeader, Segmented, Snippet } from '@/components/ui';
 import { api, day, money } from '@/lib/api';
 import type { DocumentHit, SearchHit } from '@/lib/types';
+
+/** One entry per document; its matching pages / sheets listed under it. */
+function groupByDocument(hits: DocumentHit[]) {
+  const groups = new Map<string, { first: DocumentHit; hits: DocumentHit[]; score?: string }>();
+  for (const h of hits) {
+    const g = groups.get(h.documentId);
+    if (g) {
+      g.hits.push(h);
+      if (h.score && (!g.score || Number(h.score) > Number(g.score))) g.score = h.score;
+    } else {
+      groups.set(h.documentId, { first: h, hits: [h], score: h.score });
+    }
+  }
+  return [...groups.values()];
+}
 
 type Scope = 'records' | 'documents';
 type Mode = 'keyword' | 'semantic';
@@ -24,8 +40,10 @@ export default function SearchPage() {
   const [docs, setDocs] = useState<DocumentHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lastQuery, setLastQuery] = useState('');
 
   async function run(form: HTMLFormElement, text = q) {
+    setLastQuery(text);
     const data = new FormData(form);
     const params = new URLSearchParams({ mode, scope, limit: '50' });
     if (text.trim()) params.set('q', text.trim());
@@ -117,7 +135,9 @@ export default function SearchPage() {
       <div className="mt-6"><ErrorBox message={error} /></div>
 
       {results && (
-        <Card padded={false} title={`${results.length} result${results.length === 1 ? '' : 's'}`}>
+        <Card padded={false} title={docs
+          ? `${groupByDocument(docs).length} document${groupByDocument(docs).length === 1 ? '' : 's'}`
+          : `${results.length} result${results.length === 1 ? '' : 's'}`}>
           {!results.length ? <Empty icon={SearchX} title="No matches">Try other words, the other search mode, or fewer filters.</Empty> : (
             <ul className="divide-y divide-slate-100">
               {records?.map((h) => (
@@ -135,20 +155,29 @@ export default function SearchPage() {
                   </Link>
                 </li>
               ))}
-              {docs?.map((h, i) => (
-                <li key={`${h.documentId}-${h.pageNo}-${h.sheetName}-${i}`}>
-                  <Link href={`/documents/${h.documentId}`} className="flex items-start gap-4 px-5 py-3.5 transition hover:bg-slate-50">
-                    <FileIcon kind={h.kind} />
+              {docs && groupByDocument(docs).map((g) => (
+                <li key={g.first.documentId} className="px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    <FileIcon kind={g.first.kind} />
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
-                        {h.documentName}
-                        <span className="text-xs font-normal text-slate-400">{h.sheetName ? `sheet ${h.sheetName}` : h.pageNo ? `page ${h.pageNo}` : 'file name'}</span>
-                        {h.detectedType && <Badge value={h.detectedType} />}
+                      <Link href={`/documents/${g.first.documentId}`} className="text-sm font-semibold text-slate-900 hover:text-brand-600">
+                        <Highlight text={g.first.documentName} q={lastQuery} />
+                      </Link>
+                      <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {g.hits.filter((h) => h.pageNo || h.sheetName).length > 0
+                          ? `matches on ${g.hits.filter((h) => h.pageNo || h.sheetName).map((h) => (h.sheetName ? `sheet ${h.sheetName}` : `page ${h.pageNo}`)).join(', ')}`
+                          : 'file name matches'}
+                        {g.first.detectedType && <Badge value={g.first.detectedType} />}
                       </p>
-                      <div className="mt-1 line-clamp-2"><Snippet text={h.snippet} /></div>
                     </div>
-                    {h.score && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs tabular-nums text-brand-700">{(Number(h.score) * 100).toFixed(0)}%</span>}
-                  </Link>
+                    {g.score && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs tabular-nums text-brand-700">{(Number(g.score) * 100).toFixed(0)}% match</span>}
+                  </div>
+                  {g.hits.filter((h) => h.pageNo || h.sheetName).map((h, i) => (
+                    <div key={i} className="ml-12 mt-2">
+                      {g.hits.length > 1 && <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{h.sheetName ? `Sheet ${h.sheetName}` : `Page ${h.pageNo}`}</p>}
+                      {h.match ? <MatchView m={h.match} q={lastQuery} /> : <div className="mt-1 line-clamp-3"><Snippet text={h.snippet} /></div>}
+                    </div>
+                  ))}
                 </li>
               ))}
             </ul>

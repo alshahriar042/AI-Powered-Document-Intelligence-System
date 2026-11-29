@@ -23,6 +23,23 @@ export interface DocumentHit {
   sheetName: string | null;
   snippet: string | null;
   score?: string;
+  match: DocMatch | null;
+}
+
+export interface Entities {
+  emails: string[];
+  phones: string[];
+  amounts: string[];
+  dates: string[];
+}
+
+export interface DocMatch {
+  kind: 'rows' | 'text';
+  header: string[] | null;
+  rows: { cells: string[]; entities: Entities }[];
+  context: string[];
+  entities: Entities;
+  more: number;
 }
 
 export interface ProcessingEvent {
