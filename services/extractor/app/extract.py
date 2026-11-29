@@ -99,6 +99,30 @@ def extract_image(path: Path) -> list[dict]:
     return out
 
 
+PREVIEW_DPI = 110
+PREVIEW_MAX_WIDTH = 1400
+
+
+def render_page(path: Path, kind: str, page: int) -> bytes:
+    """PNG preview of one page (PDF) or frame (image) for the review screen."""
+    if kind == "pdf":
+        with _open_pdf(path) as doc:
+            if not 1 <= page <= doc.page_count:
+                raise ExtractionError("no_such_page", f"page {page} does not exist")
+            return doc.load_page(page - 1).get_pixmap(dpi=PREVIEW_DPI).tobytes("png")
+    if kind == "image":
+        if not 1 <= page <= _image_frames(path):
+            raise ExtractionError("no_such_page", f"page {page} does not exist")
+        with Image.open(path) as im:
+            im.seek(page - 1)
+            frame = ImageOps.exif_transpose(im.copy()).convert("RGB")
+        frame.thumbnail((PREVIEW_MAX_WIDTH, PREVIEW_MAX_WIDTH * 2))
+        buf = io.BytesIO()
+        frame.save(buf, "PNG")
+        return buf.getvalue()
+    raise ExtractionError("unsupported", "no preview for spreadsheets")
+
+
 def _read_csv(path: Path) -> pd.DataFrame:
     raw = path.read_bytes()
     if not raw.strip():

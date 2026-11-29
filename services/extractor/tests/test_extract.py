@@ -143,6 +143,14 @@ def test_multipage_tiff(tmp_path):
     assert len(extract.extract_image(p)) == 3
 
 
+def test_render_preview(tmp_path):
+    p = make_pdf(tmp_path / "r.pdf", ["Invoice No: INV-1 Total 100.00", "second page with enough text"])
+    png = extract.render_page(p, "pdf", 2)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    with pytest.raises(ExtractionError):
+        extract.render_page(p, "pdf", 3)
+
+
 def test_corrupted_image(tmp_path):
     p = tmp_path / "x.png"
     p.write_bytes(b"\x89PNG\r\n\x1a\nbroken")

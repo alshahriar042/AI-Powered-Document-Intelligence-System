@@ -40,6 +40,7 @@ class HealthController {
   providers: [
     ...shared,
     AuthService,
+    ExtractorClient,
     DocumentsService,
     InvoicesService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

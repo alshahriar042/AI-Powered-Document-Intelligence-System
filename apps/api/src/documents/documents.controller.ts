@@ -1,5 +1,6 @@
 import {
-  BadRequestException, Controller, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseInterceptors,
+  BadRequestException, Controller, Get, Header, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, StreamableFile, UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
@@ -47,6 +48,13 @@ export class DocumentsController {
   @Get(':id/pages')
   pages(@Param('id', ParseUUIDPipe) id: string) {
     return this.docs.pages(id);
+  }
+
+  @Get(':id/pages/:page/image')
+  @Header('Content-Type', 'image/png')
+  @Header('Cache-Control', 'private, max-age=3600')
+  async pageImage(@Param('id', ParseUUIDPipe) id: string, @Param('page', ParseIntPipe) page: number) {
+    return new StreamableFile(await this.docs.pageImage(id, page));
   }
 
   @Get(':id/invoices')

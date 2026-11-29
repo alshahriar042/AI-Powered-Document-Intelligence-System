@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import extract
@@ -44,6 +44,13 @@ def inspect(req: Req):
     if req.kind not in KINDS:
         raise HTTPException(400, "unsupported kind")
     return extract.inspect(_resolve(req.file), req.kind)
+
+
+@app.post("/render")
+def render(req: Req):
+    if req.kind not in ("pdf", "image"):
+        raise HTTPException(400, "no preview for this kind")
+    return Response(content=extract.render_page(_resolve(req.file), req.kind, req.page_from), media_type="image/png")
 
 
 @app.post("/extract")

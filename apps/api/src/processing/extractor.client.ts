@@ -33,6 +33,19 @@ export class ExtractorClient {
     return data as T;
   }
 
+  /** PNG preview of a page for the review screen. */
+  async render(file: string, kind: string, page: number): Promise<Buffer> {
+    const res = await fetch(`${config.extractorUrl}/render`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file, kind, page_from: page, page_to: page }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status === 422 || res.status === 400) throw new FileError('no_preview', 'No preview for this page');
+    if (!res.ok) throw new Error(`extractor /render ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   inspect(file: string, kind: string) {
     return this.call<{ pages?: number; sheets?: string[] }>('/inspect', { file, kind });
   }

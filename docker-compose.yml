@@ -54,6 +54,15 @@ services:
       api: { condition: service_started }
       extractor: { condition: service_healthy }
 
+  web:
+    build: ./apps/web
+    environment:
+      API_URL: http://api:3001
+      HOSTNAME: 0.0.0.0
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_started }
+
 volumes:
   pgdata:
   uploads:

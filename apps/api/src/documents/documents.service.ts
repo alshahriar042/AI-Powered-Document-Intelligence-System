@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { createReadStream, promises as fs } from 'fs';
 import { DOCUMENT_QUEUE } from '../config';
 import { PrismaService } from '../prisma.service';
+import { ExtractorClient, FileError } from '../processing/extractor.client';
 import { detectType } from './file-type';
 
 export interface UploadResult {
@@ -21,6 +22,7 @@ export class DocumentsService {
   constructor(
     private prisma: PrismaService,
     @InjectQueue(DOCUMENT_QUEUE) private queue: Queue,
+    private extractor: ExtractorClient,
   ) {}
 
   async intake(file: Express.Multer.File): Promise<UploadResult> {
@@ -80,6 +82,17 @@ export class DocumentsService {
   async pages(id: string) {
     await this.get(id);
     return this.prisma.documentPage.findMany({ where: { documentId: id }, orderBy: [{ sheetName: 'asc' }, { pageNo: 'asc' }] });
+  }
+
+  async pageImage(id: string, page: number): Promise<Buffer> {
+    const doc = await this.prisma.document.findUnique({ where: { id }, select: { storageName: true, kind: true } });
+    if (!doc) throw new NotFoundException();
+    try {
+      return await this.extractor.render(doc.storageName, doc.kind, page);
+    } catch (e) {
+      if (e instanceof FileError) throw new NotFoundException(e.message);
+      throw e;
+    }
   }
 
   retryFailed() {
