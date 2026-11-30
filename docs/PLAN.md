@@ -18,9 +18,9 @@ this plan are listed at the end.
 ## Pipeline
 
 Upload (magic-byte type, SHA-256, random name) → split long PDFs into 25-page batches → extract text / OCR / sheet rows
-→ group pages into invoices → LLM extraction with JSON schema → grounding check (value must be in the text, else null
-+ flag) → validation → cross-verification (PDF ↔ PDF, PDF ↔ Excel) → keyword + vector index → `completed`,
-`needs_review` or `failed`. Every stage logged; jobs retried with backoff; failed jobs can be re-queued.
+→ group pages into invoices → LLM extraction with JSON schema → grounding check (value must be in the text, else
+null and flagged) → validation → cross-verification (PDF ↔ PDF, PDF ↔ Excel) → keyword + vector index →
+`completed`, `needs_review` or `failed`. Every stage logged; jobs retried with backoff; failed jobs can be re-queued.
 
 ## Phases
 

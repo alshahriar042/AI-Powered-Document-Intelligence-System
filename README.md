@@ -21,7 +21,8 @@ review. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 | Run | Docker Compose |
 
 Docs: [architecture, pipeline, schema](docs/ARCHITECTURE.md) · [evaluation](docs/EVALUATION.md) ·
-[AI prompts and AI-assisted development](docs/AI_DISCLOSURE.md) · [original plan](docs/PLAN.md)
+[AI prompts and AI-assisted development](docs/AI_DISCLOSURE.md) · [original plan](docs/PLAN.md) ·
+**[all docs as one PDF, diagrams rendered](docs/DocIntel-Documentation.pdf)**
 
 ## Quick start
 

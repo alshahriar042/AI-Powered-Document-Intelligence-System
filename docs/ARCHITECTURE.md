@@ -56,7 +56,7 @@ sequenceDiagram
   W->>DB: invoices / receipts, line items, issues
   W->>DB: validate: rules, duplicates, cross-verification
   W->>G: embeddings (records and pages, batches of 100)
-  W->>DB: chunks; final status completed / needs_review
+  W->>DB: chunks, final status completed / needs_review
 ```
 
 - **Stage log:** every stage writes `processing_events` (started / succeeded / failed, duration, attempt), shown as
