@@ -1,0 +1,92 @@
+{
+  "run_at": "2026-11-29T08:00:33+00:00",
+  "dataset": {
+    "files": 50,
+    "invoices": 88
+  },
+  "wall_clock_s": 577.7,
+  "not_finished": 0,
+  "field_accuracy_overall": 0.9957386363636364,
+  "field_accuracy": {
+    "invoice_number": 0.9659090909090909,
+    "invoice_date": 1.0,
+    "supplier_name": 1.0,
+    "customer_name": 1.0,
+    "subtotal": 1.0,
+    "tax": 1.0,
+    "total": 1.0,
+    "currency": 1.0
+  },
+  "accuracy_by_source": {
+    "digital_pdf": 1.0,
+    "scanned_pdf": 0.96875,
+    "photo_jpg": 1.0,
+    "png": 1.0,
+    "tiff": 1.0,
+    "multi_invoice_pdf": 1.0,
+    "broken": 1.0,
+    "duplicate": 1.0,
+    "xlsx": 1.0,
+    "csv": 1.0,
+    "receipt": 0.96875
+  },
+  "line_items": {
+    "count": 155,
+    "amount_correct": 1.0,
+    "exact_match": 0.9096774193548387,
+    "match_ignoring_spaces_in_description": 0.9870967741935484
+  },
+  "invoices_missed": [],
+  "extra_invoices": 0,
+  "document_type_accuracy": "48/48",
+  "document_type_errors": [],
+  "non_invoice_documents_without_records": "3/3",
+  "document_search": {
+    "keyword": "3/3",
+    "semantic_top3": "3/3"
+  },
+  "document_success_rate": 1.0,
+  "document_failure_rate": 0.0,
+  "bad_files_failed_cleanly": "2/2",
+  "processing_ms": {
+    "mean_per_document": 20783.166666666668,
+    "median_per_document": 10971.0,
+    "mean_per_page": 15164.11820652174,
+    "mean_by_source": {
+      "digital_pdf": 21150.083333333332,
+      "scanned_pdf": 12778.125,
+      "photo_jpg": 12422.8,
+      "png": 22786.5,
+      "tiff": 10477.0,
+      "multi_invoice_pdf": 274394.0,
+      "broken": 15496.0,
+      "duplicate": 28662.0,
+      "xlsx": 4024.0,
+      "csv": 3913.0,
+      "receipt": 6433.75,
+      "non_invoice": 6487.666666666666
+    }
+  },
+  "validation_detection": {
+    "cross_verification_mismatch": "2/2",
+    "total_mismatch": "4/4",
+    "required_field": "2/2",
+    "duplicate_invoice": "2/2",
+    "missing_in_other_source": "5/5"
+  },
+  "clean_invoices_sent_to_review": "1/73",
+  "false_review_examples": [
+    [
+      "scanned_04.pdf",
+      "BL-20260016",
+      [
+        "ungrounded_value:line_items[3].unit_price"
+      ]
+    ]
+  ],
+  "errors": [
+    "scanned_02.pdf SI-20260014 invoice_number: expected 'SI-20260014' got 'S!-20260014'",
+    "scanned_07.pdf SI-20260019 invoice_number: expected 'SI-20260019' got 'S!I-20260019'",
+    "receipt_photo_1.jpg R00065 invoice_number: expected 'R00065' got 'ROOO65'"
+  ]
+}

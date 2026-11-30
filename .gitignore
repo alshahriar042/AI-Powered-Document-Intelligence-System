@@ -8,4 +8,5 @@ __pycache__/
 .next/
 *.tsbuildinfo
 eval/dataset/
-eval/results/
+eval/results/*
+!eval/results/results.json

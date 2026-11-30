@@ -73,13 +73,16 @@ item's unit price could not be found in the OCR text, so it was nulled and flagg
 
 | Processing time | Mean |
 |---|---:|
-| Per document (all) | 13.6 s (median 10.0 s) |
-| Digital PDF / scanned PDF / photo / receipt / non-invoice | 17.7 / 7.5 / 9.6 / 12.0 / 7.9 s |
-| XLSX (20 rows) / CSV (5 rows), no LLM | 6.1 / 4.1 s |
-| 20-invoice PDF | 63.0 s (≈ 3.2 s per invoice) |
-| Whole dataset, wall clock, 1 worker | 352.0 s |
+| Per document (all) | 20.8 s (median 11.0 s) |
+| Digital PDF / PNG / scanned PDF / photo / TIFF | 21.2 / 22.8 / 12.8 / 12.4 / 10.5 s |
+| Receipt / non-invoice document | 6.4 / 6.5 s |
+| XLSX (20 rows) / CSV (5 rows), no LLM | 4.0 / 3.9 s |
+| 20-invoice PDF | 274.4 s (≈ 13.7 s per invoice) |
+| Whole dataset, wall clock, 1 worker | 577.7 s |
 
-Times depend mostly on Gemini latency during the run; OCR itself takes 1–3 s per page.
+Times depend mostly on Gemini latency on a free-tier key during the run (the per-type times vary from run to run;
+an earlier run of the same dataset took 352 s in total). OCR itself takes 1–3 s per page; spreadsheets, which need
+no LLM call, take about 4 s.
 
 ## What changed during development
 
