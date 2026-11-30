@@ -1,4 +1,4 @@
-# Build plan (5 days)
+# Build plan
 
 Goal: a working, tested system on the task's suggested stack, with measured (not estimated) metrics.
 What was actually built is in the [README](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md); differences from
@@ -22,9 +22,9 @@ Upload (magic-byte type, SHA-256, random name) → split long PDFs into 25-page 
 + flag) → validation → cross-verification (PDF ↔ PDF, PDF ↔ Excel) → keyword + vector index → `completed`,
 `needs_review` or `failed`. Every stage logged; jobs retried with backoff; failed jobs can be re-queued.
 
-## Schedule
+## Phases
 
-| Day | Work | Done when |
+| Phase | Work | Done when |
 |---|---|---|
 | 1 | Docker Compose, NestJS + Prisma + pgvector, BullMQ, upload API, extractor (PDF, spreadsheets) | upload → pages/rows stored, status via API |
 | 2 | OCR, page batching, segmentation, Gemini extraction + zod + grounding | scan or photo → invoice JSON in DB |
