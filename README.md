@@ -1,4 +1,4 @@
-# DocIntel — AI-Powered Document Intelligence System
+﻿# DocIntel â€” AI-Powered Document Intelligence System
 
 Upload PDFs, scans, photos (JPG/PNG/TIFF) and spreadsheets (XLSX/XLS/CSV). DocIntel reads the text (OCR when needed),
 classifies each document (invoice / receipt / other), extracts invoice fields with an LLM **without inventing values**,
@@ -20,9 +20,9 @@ review. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 | Database | PostgreSQL 16 + pgvector (HNSW) |
 | Run | Docker Compose |
 
-Docs: [architecture, pipeline, schema](docs/ARCHITECTURE.md) · [evaluation](docs/EVALUATION.md) ·
-[AI prompts and AI-assisted development](docs/AI_DISCLOSURE.md) · [original plan](docs/PLAN.md) ·
-**[all docs as one PDF, diagrams rendered](docs/DocIntel-Documentation.pdf)**
+Docs: [architecture, pipeline, schema](docs/ARCHITECTURE.md) Â· [evaluation](docs/EVALUATION.md) Â·
+[AI prompts and AI-assisted development](docs/AI_DISCLOSURE.md) Â· [original plan](docs/PLAN.md) Â·
+**[6-page overview PDF](docs/DocIntel-Documentation.pdf)** ([source](docs/OVERVIEW.md))
 
 ## Quick start
 
@@ -33,22 +33,22 @@ cp .env.example .env     # set GEMINI_API_KEY, JWT_SECRET (long random), ADMIN_E
 docker compose up -d --build
 ```
 
-- Web: http://localhost:3000 — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (admin is created on first start).
+- Web: http://localhost:3000 â€” sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (admin is created on first start).
 - Swagger: http://localhost:3001/api/docs. Migrations run when the API starts.
 
 | `.env` variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | — | required |
+| `GEMINI_API_KEY` | â€” | required |
 | `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | extraction models (each has its own free daily quota) |
 | `GEMINI_RPM` | 30 | LLM requests per minute per worker; raise on a paid tier |
-| `JWT_SECRET` | — | required; the API refuses to start with a weak one |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | first user, created when the user table is empty |
+| `JWT_SECRET` | â€” | required; the API refuses to start with a weak one |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | â€” | first user, created when the user table is empty |
 | `MAX_UPLOAD_MB` | 50 | per file |
 | `PDF_BATCH_PAGES` | 25 | pages per extraction batch for long PDFs |
 
 ### Production
 
-Live setup: Cloudflare → nginx (Let's Encrypt) → web on `127.0.0.1:3130`.
+Live setup: Cloudflare â†’ nginx (Let's Encrypt) â†’ web on `127.0.0.1:3130`.
 
 ```bash
 git clone https://github.com/alshahriar042/AI-Powered-Document-Intelligence-System.git /srv/docintel && cd /srv/docintel
@@ -77,19 +77,19 @@ All routes are under `/api` and need `Authorization: Bearer <token>`, except `he
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/auth/login` | `{email, password}` → `{accessToken}` |
+| POST | `/auth/login` | `{email, password}` â†’ `{accessToken}` |
 | POST | `/documents` | multipart, field `files` (up to 50) |
-| GET | `/documents?status=` · `/documents/:id` | list · status + processing history |
-| GET | `/documents/:id/pages` · `/documents/:id/pages/:n/image` | page text / sheet rows · page preview PNG |
+| GET | `/documents?status=` Â· `/documents/:id` | list Â· status + processing history |
+| GET | `/documents/:id/pages` Â· `/documents/:id/pages/:n/image` | page text / sheet rows Â· page preview PNG |
 | GET | `/documents/:id/invoices` | records with line items and issues |
-| POST | `/documents/:id/reprocess` · `/jobs/retry-failed` | rerun one document · re-queue processing errors |
-| GET / PATCH | `/invoices/:id` | record + issues + corrections + cross-checks · correction / `resolve_issue_ids` |
-| GET | `/review-queue` · `/cross-verifications?status=` · `/stats` | review list · cross-checks · counts, rates, timings |
-| GET | `/search?q=&mode=keyword\|semantic&scope=records\|documents&…` | records with field filters, or documents per page with type / format / status filters |
+| POST | `/documents/:id/reprocess` Â· `/jobs/retry-failed` | rerun one document Â· re-queue processing errors |
+| GET / PATCH | `/invoices/:id` | record + issues + corrections + cross-checks Â· correction / `resolve_issue_ids` |
+| GET | `/review-queue` Â· `/cross-verifications?status=` Â· `/stats` | review list Â· cross-checks Â· counts, rates, timings |
+| GET | `/search?q=&mode=keyword\|semantic&scope=records\|documents&â€¦` | records with field filters, or documents per page with type / format / status filters |
 
 ```bash
 TOKEN=$(curl -s localhost:3001/api/auth/login -H 'content-type: application/json' \
-  -d '{"email":"admin@docintel.local","password":"…"}' | jq -r .accessToken)
+  -d '{"email":"admin@docintel.local","password":"â€¦"}' | jq -r .accessToken)
 curl -s -H "Authorization: Bearer $TOKEN" -F files=@invoice.pdf -F files=@ledger.xlsx localhost:3001/api/documents
 ```
 
@@ -118,7 +118,7 @@ docs/               architecture, evaluation, AI disclosure, plan, test results
 ## Known limitations
 
 - The evaluation data is synthetic; real invoices (complex layouts, stamps, Bangla) will score lower.
-- One free-tier Gemini key limits throughput (≥ ~35 min for 1000 invoices); raise `GEMINI_RPM`, add workers.
+- One free-tier Gemini key limits throughput (â‰¥ ~35 min for 1000 invoices); raise `GEMINI_RPM`, add workers.
 - OCR can misread `I` / `0` / `O` in numbers with high confidence; duplicate and cross-check matching fold these, but a
   lone scan with such a misread is not flagged.
 - Low-confidence OCR pages go to review; a vision-model re-read is not implemented.
