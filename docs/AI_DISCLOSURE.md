@@ -56,7 +56,7 @@ plus the source text (records), or the file name and page text (pages); capped a
 ## AI-assisted development
 
 Built with **Claude Code** (Anthropic) as a pair-programming assistant, directed and reviewed by me. It was used to
-plan the architecture and schedule ([PLAN.md](PLAN.md)), write code, tests, the dataset generator and evaluation
+plan the architecture and build phases ([PLAN.md](PLAN.md)), write code, tests, the dataset generator and evaluation
 script, run them, and fix failures.
 
 My part: choosing the stack and design trade-offs, and tracing each failure to its cause before a fix. Bugs found
