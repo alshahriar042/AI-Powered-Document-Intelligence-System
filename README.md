@@ -34,7 +34,7 @@ docker compose up -d --build
 ```
 
 - Web: http://localhost:3000 â€” sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (admin is created on first start).
-- Swagger: http://localhost:3001/api/docs. Migrations run when the API starts.
+- Swagger: http://localhost:3001/api/docs (also served by the web app at `/api/docs`, e.g. https://ai.alshahriar.dev/api/docs). Migrations run when the API starts.
 
 | `.env` variable | Default | Meaning |
 |---|---|---|
